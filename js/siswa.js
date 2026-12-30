@@ -33,14 +33,53 @@ function tungguPeta(jenis) {
   return { html: _ramai ? layarGagal(null) : kerangka(jenis) };
 }
 
+/* Menu yang butuh kelas: pilih di tempat, lalu halaman yang sama terbuka. */
+function pilihKelasDulu(h, teks) {
+  h.html = '<h1>Pilih kelas dulu</h1><p class="ket-hal">' + teks + '</p><div class="grid3 rapat">' + Siswa.peta.semuaKelas.map(function (k) { return '<button type="button" class="kartu baris" data-aksi="pilihKelas" data-id="' + k.id + '"><strong>' + esc(k.nama) + '</strong>' + ikon('kanan', 'ujung') + '</button>'; }).join('') + '</div>'; return h;
+}
+function saringan(aksi, daftar, kini) { return '<div class="saring" role="group" aria-label="Saring">' + [{ id: '', nama: 'Semua' }].concat(daftar).map(function (m) { return '<button type="button" data-aksi="' + aksi + '" data-id="' + m.id + '" data-k="s-' + m.id + '" aria-pressed="' + (m.id === kini) + '">' + esc(m.nama) + '</button>'; }).join('') + '</div>'; }
+function barisTugas(t, p, tanpaMapel) {
+  var mp = p.mapel[t.mapel]; return '<a class="kartu baris tugas' + (lewat(t.tenggat) ? ' usai' : '') + '" href="#/tugas/' + t.id + '"><span class="mini besar w-' + mp.warna + '">' + ikon(mp.ikon) + '</span><span class="tk"><strong>' + esc(t.judul) + '</strong><small>' + (tanpaMapel ? 'Diberikan ' + lalu(t.rev).toLowerCase() : esc(mp.nama)) + '</small></span>' + lencanaTenggat(t.tenggat) + ikon('kanan', 'ujung') + '</a>';
+}
+/* Daftar tugas: yang masih berjalan di atas, yang lewat tenggat dipisah agar tidak mengganggu. */
+function daftarTugas(ts, p, tanpaMapel) {
+  var aktif = ts.filter(function (t) { return !lewat(t.tenggat); }), usai = ts.filter(function (t) { return lewat(t.tenggat); });
+  return (aktif.length ? '<div class="tumpuk">' + aktif.map(function (t) { return barisTugas(t, p, tanpaMapel); }).join('') + '</div>' : '<p class="kartu pad hampa-baris">' + ikon('cekbulat') + 'Tidak ada tugas yang sedang berjalan.</p>') +
+    (usai.length ? '<h2 class="judul-bagian">Sudah lewat tenggat</h2><div class="tumpuk">' + usai.slice(0, 30).map(function (t) { return barisTugas(t, p, tanpaMapel); }).join('') + '</div>' : '');
+}
+/* Pelajaran yang sedang atau akan berlangsung paling dekat, dihitung dari jam perangkat. */
+function jadwalTerdekat(js) {
+  var h = hariIni(), d = new Date(), kini = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), best = null;
+  js.forEach(function (j) {
+    if (j.hari === h && j.mulai <= kini && j.selesai > kini) { best = { j: j, jarak: -1 }; return; }
+    var n = (j.hari - h + 7) % 7; if (!n && j.mulai <= kini) n = 7;
+    if (!best || n < best.jarak || (n === best.jarak && j.mulai < best.j.mulai)) best = { j: j, jarak: n };
+  });
+  if (!best) return null; var n = best.jarak;
+  return { j: best.j, sedang: n < 0, kapan: n < 0 ? 'Sampai ' + titik(best.j.selesai) : (n === 0 ? 'Hari ini' : n === 1 ? 'Besok' : NAMA_HARI[best.j.hari]) + ' ' + titik(best.j.mulai) };
+}
+function kotakTenggat(t) { return '<div class="kotak-tenggat' + (lewat(t) ? ' usai' : '') + '">' + ikon('jadwal') + '<span>' + (t ? '<small>' + (lewat(t) ? 'Tenggat sudah lewat' : 'Dikumpulkan paling lambat') + '</small><b>' + tenggatPanjang(t) + '</b>' : '<small>Tenggat</small><b>Tidak ditentukan</b>') + '</span>' + (t && !lewat(t) ? lencanaTenggat(t) : '') + '</div>'; }
+function namaKelas(k) { return k.nama + (k.nama.toLowerCase().indexOf(k.jenjang.toLowerCase()) >= 0 ? '' : ' · ' + k.jenjang); }
+function isiJadwal(j, p) {
+  var m = p.mapel[j.mapel], k = p.kelas[m.kelas];
+  return '<span class="jd-jam">' + rentang(j) + '</span><strong>' + esc(m.nama) + '</strong><small>' + esc(namaKelas(k)) + '</small>' + (j.tempat ? '<small class="jd-tempat">' + ikon('tempat') + esc(j.tempat) + '</small>' : '');
+}
+
 /* ───────────── Beranda ───────────── */
 var LUKIS = '<svg class="lukis-buku" viewBox="0 0 240 120" aria-hidden="true"><rect x="8" y="88" width="84" height="16" rx="4" fill="var(--biru)"/><rect x="14" y="70" width="74" height="16" rx="4" fill="var(--merah)"/><rect x="10" y="52" width="80" height="16" rx="4" fill="var(--oranye)"/><path d="M20 60h34M24 78h26M18 96h30" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><rect x="112" y="34" width="100" height="64" rx="8" fill="var(--biru)"/><rect x="119" y="41" width="86" height="50" rx="4" fill="var(--kartu)"/><path d="M128 54h34M128 66h50M128 78h26" stroke="var(--biru)" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M100 98h124l-7 8H107z" fill="var(--biru)"/><path d="M190 20h18M194 20v20l-19 36a6 6 0 0 0 5 9h38a6 6 0 0 0 5-9l-19-36V20" fill="var(--kartu)" stroke="var(--oranye)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M184 66h30l8 16h-46z" fill="var(--oranye)"/><circle cx="196" cy="74" r="3" fill="#fff"/><circle cx="206" cy="70" r="2" fill="#fff"/></svg>';
 Halaman.beranda = function () {
   var h = { mode: 'siswa', nav: 'beranda', judul: 'Beranda' }, t = tungguPeta('beranda'); if (t) return Object.assign(h, t);
   var p = Siswa.peta, pilih = Kelas.id(), grup = {};
   p.semuaKelas.forEach(function (k) { (grup[k.jenjang] = grup[k.jenjang] || []).push(k); });
+  /* Dua jalan pintas: tugas kelas sendiri dan pelajaran guru berikutnya. */
+  function pintas() {
+    var ts = pilih ? p.tugasKelas(pilih).filter(function (t) { return !lewat(t.tenggat); }) : [], jt = jadwalTerdekat(p.semuaJadwal), a = [];
+    if (pilih) a.push('<a class="kartu pintas" href="#/tugas"><span class="kotak-ikon w-merah">' + ikon('tugas') + '</span><span class="tk"><small>Tugas ' + esc(p.kelas[pilih].nama) + '</small><strong>' + (ts.length ? esc(ts[0].judul) : 'Belum ada tugas') + '</strong>' + (ts.length ? lencanaTenggat(ts[0].tenggat) + (ts.length > 1 ? '<small class="lagi">+' + (ts.length - 1) + ' lagi</small>' : '') : '') + '</span>' + ikon('kanan', 'ujung') + '</a>');
+    if (jt) { var m = p.mapel[jt.j.mapel]; a.push('<a class="kartu pintas" href="#/jadwal"><span class="kotak-ikon w-' + m.warna + '">' + ikon('jadwal') + '</span><span class="tk"><small>' + (jt.sedang ? 'Guru sedang mengajar' : 'Jadwal guru berikutnya') + '</small><strong>' + esc(m.nama + ', ' + p.kelas[m.kelas].nama) + '</strong><span class="lencana ' + (jt.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + jt.kapan + '</span></span>' + ikon('kanan', 'ujung') + '</a>'); }
+    return a.length ? '<div class="grid2 pintasan">' + a.join('') + '</div>' : '';
+  }
   h.html = '<section class="sambut"><div><h1>Mau belajar apa hari ini?</h1><p>Pilih kelasmu, lalu langsung baca. Tanpa akun, tanpa unduhan.</p></div>' + LUKIS + '</section>' +
-    (pilih ? '<section class="kartu lanjut"><div><small>Lanjutkan</small><b>' + esc(p.kelas[pilih].nama) + '</b></div><a class="tbl utama" href="#/kelas/' + pilih + '">Buka kelas</a></section>' : '') +
+    (pilih ? '<section class="kartu lanjut"><div><small>Lanjutkan</small><b>' + esc(p.kelas[pilih].nama) + '</b></div><a class="tbl utama" href="#/kelas/' + pilih + '">Buka kelas</a></section>' : '') + pintas() +
     Object.keys(grup).map(function (j) {
       return '<section><h2 class="judul-bagian">' + esc(j) + '</h2><div class="grid3">' + grup[j].map(function (k) {
         var m = p.mapelDari(k.id), no = (k.nama.match(/\d+/) || [k.nama.slice(0, 2)])[0];
@@ -56,34 +95,41 @@ Halaman.kelas = function (id) { if (Siswa.peta && Siswa.peta.kelas[id]) Kelas.pi
 Halaman.mapel = function (idKelas) {
   var h = { mode: 'siswa', nav: 'mapel', judul: 'Mapel' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
   var p = Siswa.peta, k = p.kelas[idKelas || Kelas.id()];
-  if (!k) { h.html = '<h1>Pilih kelas dulu</h1><div class="grid3 rapat">' + p.semuaKelas.map(function (k) { return '<a class="kartu baris" href="#/kelas/' + k.id + '"><strong>' + esc(k.nama) + '</strong>' + ikon('kanan', 'ujung') + '</a>'; }).join('') + '</div>'; return h; }
+  if (!k) return pilihKelasDulu(h, 'Mapel tiap kelas berbeda.');
   var br = p.materiKelas(k.id).filter(function (m) { return baru(m.rev); }).sort(function (a, b) { return a.rev < b.rev ? 1 : -1; }).slice(0, 5);
+  var tk = p.tugasKelas(k.id).filter(function (t) { return !lewat(t.tenggat); });
+  function ringkas(m) { var b = p.materiMapel(m.id).length, t = p.tugasDari(m.id).filter(function (x) { return !lewat(x.tenggat); }).length; return b || t ? b + ' materi' + (t ? ', ' + t + ' tugas' : '') : 'Segera hadir'; }
   h.judul = k.nama;
   h.html = remah([['Beranda', '#/'], [k.nama]]) + '<div class="judul-hal"><h1>' + esc(k.nama) + '</h1><a class="tbl" href="#/">' + ikon('tukar') + 'Ganti kelas</a></div><div class="grid3">' +
     p.mapelDari(k.id).map(function (m) {
-      return '<a class="kartu mapel w-' + m.warna + '" href="#/mapel/' + m.id + '">' + ikonMapel(m, 1) + '<span><strong>' + esc(m.nama) + '</strong><small>' + (p.babDari(m.id).length ? p.babDari(m.id).length + ' bab, ' + p.materiMapel(m.id).length + ' materi' : 'Segera hadir') + '</small></span>' + ikon('kanan', 'ujung') + '</a>';
+      return '<a class="kartu mapel w-' + m.warna + '" href="#/mapel/' + m.id + '">' + ikonMapel(m, 1) + '<span><strong>' + esc(m.nama) + '</strong><small>' + ringkas(m) + '</small></span>' + ikon('kanan', 'ujung') + '</a>';
     }).join('') + '</div>' +
+    (tk.length ? '<div class="judul-baris"><h2 class="judul-bagian">Tugas terdekat</h2><a href="#/tugas">Semua tugas (' + tk.length + ')</a></div><div class="tumpuk">' + tk.slice(0, 3).map(function (t) { return barisTugas(t, p); }).join('') + '</div>' : '') +
     (br.length ? '<h2 class="judul-bagian">Baru diperbarui</h2><div class="tumpuk">' + br.map(function (m) {
       var mp = p.jalur(m).mapel; return '<a class="kartu baris baru" href="#/materi/' + m.id + '"><span class="mini w-' + mp.warna + '" title="' + esc(mp.nama) + '">' + ikon(mp.ikon) + '</span><strong>' + esc(m.judul) + '</strong><small>' + lalu(m.rev) + '</small>' + lencanaBaru() + '</a>';
     }).join('') + '</div>' : '');
-  h.pasang = function () { Isi.duluan(br); };
+  h.pasang = function () { Isi.duluan(tk.slice(0, 3).concat(br)); };
   return h;
 };
 
 /* ───────────── Daftar bab ───────────── */
 var _babBuka = {};
-Halaman.bab = function (id) {
+Halaman.bab = function (id, tab) {
   var h = { mode: 'siswa', nav: 'mapel', judul: 'Daftar bab' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
   var p = Siswa.peta, m = p.mapel[id]; if (!m) { h.html = tidakAda('Mapel ini sudah tidak ada.'); return h; }
   var k = p.kelas[m.kelas], bab = p.babDari(id), buka = _babBuka[id] = _babBuka[id] || (bab[0] ? [bab[0].id] : []);
-  h.judul = m.nama + ' ' + k.nama;
+  var ts = p.tugasDari(id), nt = ts.filter(function (t) { return !lewat(t.tenggat); }).length, dasar = '#/mapel/' + id;
+  h.judul = (tab ? 'Tugas ' : '') + m.nama + ' ' + k.nama;
   h.html = remah([[k.nama, '#/kelas/' + k.id], [m.nama]]) + '<header class="kepala-mapel w-' + m.warna + '">' + ikonMapel(m, 1) + '<div><h1>' + esc(m.nama) + '</h1><p>' + esc(k.nama) + '</p></div></header>' +
-    (bab.length ? bab.map(function (b, i) {
+    '<nav class="tab-dua" aria-label="Isi mapel"><a href="' + dasar + '" data-ganti="1" data-k="tab-m"' + (tab ? '' : ' aria-current="page"') + '>' + ikon('mapel') + 'Materi<b>' + p.materiMapel(id).length + '</b></a><a href="' + dasar + '/tugas" data-ganti="1" data-k="tab-t"' + (tab ? ' aria-current="page"' : '') + '>' + ikon('tugas') + 'Tugas<b>' + nt + '</b></a></nav>' +
+    (tab ? (ts.length ? daftarTugas(ts, p, true) : kosong({ ikon: 'tugas', judul: 'Belum ada tugas', isi: 'Tugas ' + m.nama + ' untuk ' + k.nama + ' akan muncul di sini.' })) :
+    bab.length ? bab.map(function (b, i) {
       var ms = p.materiDari(b.id);
       return '<details class="kartu bab w-' + m.warna + '" data-bab="' + b.id + '"' + (buka.indexOf(b.id) >= 0 ? ' open' : '') + '><summary><h2>Bab ' + (i + 1) + ' ' + esc(b.judul) + '</h2><span class="lencana">' + ms.length + ' materi</span>' + ikon('bawah', 'ujung') + '</summary><ol>' +
         ms.map(function (x, n) { return '<li><a href="#/materi/' + x.id + '"><span class="no">' + (n + 1) + '</span><span class="tk"><strong>' + esc(x.judul) + '</strong>' + (baru(x.rev) ? lencanaBaru() : '') + (x.ringkasan ? '<small>' + esc(x.ringkasan) + '</small>' : '') + '</span>' + ikon('kanan', 'ujung') + '</a></li>'; }).join('') + '</ol></details>';
     }).join('') : kosong({ ikon: m.ikon, judul: 'Belum ada materi', isi: 'Materi ' + m.nama + ' untuk ' + k.nama + ' sedang disiapkan guru.', tombol: '<a class="tbl" href="#/kelas/' + k.id + '">Lihat mapel lain</a>' }));
   h.pasang = function (el) {
+    if (tab) Isi.duluan(ts.slice(0, 4));
     $$('details', el).forEach(function (d) {
       if (d.open) Isi.duluan(p.materiDari(d.dataset.bab));
       d.addEventListener('toggle', function () { var i = buka.indexOf(d.dataset.bab); if (d.open) { if (i < 0) buka.push(d.dataset.bab); Isi.duluan(p.materiDari(d.dataset.bab)); } else if (i >= 0) buka.splice(i, 1); });
@@ -98,7 +144,7 @@ function tidakAda(teks) { return kosong({ ikon: 'cari', judul: 'Tidak ditemukan'
 var _cari = { q: '', mapel: '' };
 Halaman.cari = function () {
   var h = { mode: 'siswa', nav: 'cari', judul: 'Cari materi' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
-  var p = Siswa.peta, k = p.kelas[Kelas.id()]; if (!k) { var x = Halaman.mapel(); x.nav = 'cari'; return x; }
+  var p = Siswa.peta, k = p.kelas[Kelas.id()]; if (!k) return pilihKelasDulu(h, 'Pencarian berjalan di dalam satu kelas.');
   var mapel = p.mapelDari(k.id); if (!mapel.some(function (m) { return m.id === _cari.mapel; })) _cari.mapel = '';
   h.html = '<div class="judul-hal kiri"><h1>Cari Materi</h1><a class="lencana l-kelas" href="#/">' + esc(k.nama) + '</a></div><p class="ket-hal">Temukan judul materi di ' + esc(k.nama) + '.</p>' +
     '<div class="cari-besar">' + ikon('cari') + '<input id="kotakCari" type="search" enterkeyhint="search" autocomplete="off" maxlength="80" placeholder="Cari judul materi" aria-label="Cari judul materi di ' + esc(k.nama) + '" value="' + esc(_cari.q) + '"><button type="button" class="ikon-tbl" data-aksi="bersihCari" aria-label="Hapus pencarian">' + ikon('silang') + '</button></div>' +
@@ -124,30 +170,33 @@ function sorot(s, kata) {
 
 /* ───────────── Halaman materi ───────────── */
 var _gagalIsi = {}, _tunggu = {};
-Halaman.materi = function (id) {
-  var h = { mode: 'siswa', nav: 'mapel', judul: 'Materi', kepala: { href: '#/mapel', teks: 'Materi' } }, t = tungguPeta('materi'); if (t) return Object.assign(h, t);
-  var p = Siswa.peta, m = p.materi[id];
-  if (!m) { h.html = tidakAda('Materi ini tidak ditemukan atau sedang ditarik oleh guru.'); if (Siswa.t && Date.now() - Siswa.t > 5000) Siswa.segarkan(0); return h; }
-  var j = p.jalur(m), no = p.babDari(j.mapel.id).indexOf(j.bab) + 1, urut = p.materiMapel(j.mapel.id), i = urut.indexOf(m), seb = urut[i - 1], ber = urut[i + 1];
+Halaman.materi = function (id) { return bacaan('materi', id); };
+Halaman.bacaTugas = function (id) { return bacaan('tugas', id); };
+function bacaan(jenis, id) {
+  var tugas = jenis === 'tugas', sebut = tugas ? 'Tugas' : 'Materi';
+  var h = { mode: 'siswa', nav: tugas ? 'tugas' : 'mapel', judul: sebut, kepala: { href: tugas ? '#/tugas' : '#/mapel', teks: sebut } }, t = tungguPeta('materi'); if (t) return Object.assign(h, t);
+  var p = Siswa.peta, m = p[jenis][id];
+  if (!m) { h.html = tidakAda(sebut + ' ini tidak ditemukan atau sedang ditarik oleh guru.'); if (Siswa.t && Date.now() - Siswa.t > 5000) Siswa.segarkan(0); return h; }
+  var j = p.jalur(m), no = tugas ? 0 : p.babDari(j.mapel.id).indexOf(j.bab) + 1, urut = tugas ? [] : p.materiMapel(j.mapel.id), i = urut.indexOf(m), seb = urut[i - 1], ber = urut[i + 1];
   if (!Kelas.id()) Kelas.pilih(j.kelas.id);
-  if (_babBuka[j.mapel.id] && _babBuka[j.mapel.id].indexOf(j.bab.id) < 0) _babBuka[j.mapel.id].push(j.bab.id);
-  h.judul = m.judul; h.kepala = { href: '#/mapel/' + j.mapel.id, teks: 'Bab ' + no + ' ' + j.bab.judul };
+  if (!tugas && _babBuka[j.mapel.id] && _babBuka[j.mapel.id].indexOf(j.bab.id) < 0) _babBuka[j.mapel.id].push(j.bab.id);
+  h.judul = m.judul; h.kepala = tugas ? { href: '#/tugas', teks: 'Tugas ' + j.mapel.nama } : { href: '#/mapel/' + j.mapel.id, teks: 'Bab ' + no + ' ' + j.bab.judul };
   var data = Isi.ada(id), tepat = data && data.rev >= m.rev, gagal = _gagalIsi[id];
   function tetangga(x, ke) { return x ? '<a class="kartu tetangga ' + ke + '" href="#/materi/' + x.id + '"><small>' + (ke === 'maju' ? 'Berikutnya' : 'Sebelumnya') + '</small><strong>' + esc(x.judul) + '</strong>' + ikon(ke) + '</a>' : '<span></span>'; }
   if (!tepat && !gagal && _tunggu[id] !== m.rev) {                                       // belum punya versi terbaru → ambil; versi lama (bila ada) tetap terbaca
     var lamaAda = !!data; _tunggu[id] = m.rev;
-    Isi.ambil(id).then(function (d) { _ramai = false; if (d.rev !== m.rev) Siswa.segarkan(0); if (Router.kini.id === id) { Router.segarkan(true); if (lamaAda) pesan('Materi ini baru saja diperbarui guru', 'info'); } },
+    Isi.ambil(id).then(function (d) { _ramai = false; if (d.rev !== m.rev) Siswa.segarkan(0); if (Router.kini.id === id) { Router.segarkan(true); if (lamaAda) pesan(sebut + ' ini baru saja diperbarui guru', 'info'); } },
       function (e) { _ramai = false; delete _tunggu[id]; if (e.code === 'TIDAK_ADA') Siswa.segarkan(0); if (lamaAda) return; _gagalIsi[id] = e; if (Router.kini.id === id) Router.segarkan(true); });
   }
   h.id = id; h.rev = m.rev;
   if (gagal) { h.html = layarGagal(gagal); return h; }
   if (!data) { h.html = _ramai ? layarGagal(null) : kerangka('materi'); return h; }
   if (!Md.siap(data.isi)) { h.html = kerangka('materi'); Md.muat(data.isi).then(function () { if (Router.kini.id === id) Router.segarkan(true); }, function (e) { _gagalIsi[id] = e; if (Router.kini.id === id) Router.segarkan(true); }); return h; }
-  h.html = '<div class="baca"><article>' + remah([[j.kelas.nama, '#/kelas/' + j.kelas.id], [j.mapel.nama, '#/mapel/' + j.mapel.id], ['Bab ' + no]]) + '<h1>' + esc(m.judul) + '</h1><div class="meta"><a class="lencana w-' + j.mapel.warna + '" href="#/mapel/' + j.mapel.id + '">' + esc(j.mapel.nama) + '</a><span>Diperbarui ' + tgl(m.rev) + '</span>' + (baru(m.rev) ? lencanaBaru() : '') + '</div><div id="tempatIsi"></div>' +
-    '<div class="akhir"><button type="button" class="tbl" data-aksi="bagikan">' + ikon('bagikan') + 'Bagikan ke WhatsApp</button></div><nav class="grid2 pindah" aria-label="Materi lain">' + tetangga(seb, 'mundur') + tetangga(ber, 'maju') + '</nav></article><aside class="daftar-isi" hidden><b>Di halaman ini</b></aside></div>';
+  h.html = '<div class="baca"><article>' + remah([[j.kelas.nama, '#/kelas/' + j.kelas.id], [j.mapel.nama, '#/mapel/' + j.mapel.id + (tugas ? '/tugas' : '')], [tugas ? 'Tugas' : 'Bab ' + no]]) + '<h1>' + esc(m.judul) + '</h1><div class="meta"><a class="lencana w-' + j.mapel.warna + '" href="#/mapel/' + j.mapel.id + '">' + esc(j.mapel.nama) + '</a><span>Diperbarui ' + tgl(m.rev) + '</span>' + (baru(m.rev) && !tugas ? lencanaBaru() : '') + '</div>' + (tugas ? kotakTenggat(m.tenggat) : '') + '<div id="tempatIsi"></div>' +
+    '<div class="akhir"><button type="button" class="tbl" data-aksi="bagikan">' + ikon('bagikan') + 'Bagikan ke WhatsApp</button></div>' + (tugas ? '' : '<nav class="grid2 pindah" aria-label="Materi lain">' + tetangga(seb, 'mundur') + tetangga(ber, 'maju') + '</nav>') + '</article><aside class="daftar-isi" hidden><b>Di halaman ini</b></aside></div>';
   h.pasang = function (el) {
     var isi = Md.buat(data.isi); $('#tempatIsi', el).replaceWith(isi);
-    if (!isi.childNodes.length) isi.innerHTML = '<p>Materi ini belum berisi.</p>';
+    if (!isi.childNodes.length) isi.innerHTML = '<p>' + (tugas ? 'Guru tidak menambahkan petunjuk tertulis.' : 'Materi ini belum berisi.') + '</p>';
     var h2 = $$('h2', isi), a = $('.daftar-isi', el);
     if (h2.length > 1) {
       a.hidden = false; h2.forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.dataset.aksi = 'lompat'; b.dataset.ke = x.id; var c = x.cloneNode(true); $$('.katex-mathml', c).forEach(function (k) { k.remove(); }); b.textContent = c.textContent; a.appendChild(b); });
@@ -156,6 +205,35 @@ Halaman.materi = function (id) {
     }
     Isi.duluan([ber, seb]);
   };
-  h.sama = function () { var n = Siswa.peta.materi[id]; return !!(tepat && n && n.rev === m.rev && n.judul === m.judul); };   // segarkan diam: jangan ganggu yang sedang membaca
+  h.sama = function () { var n = Siswa.peta[jenis][id]; return !!(tepat && n && n.rev === m.rev && n.judul === m.judul); };   // segarkan diam: jangan ganggu yang sedang membaca
+  return h;
+}
+
+/* ───────────── Tugas ───────────── */
+var _tugas = { mapel: '' };
+Halaman.tugas = function () {
+  var h = { mode: 'siswa', nav: 'tugas', judul: 'Tugas' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
+  var p = Siswa.peta, k = p.kelas[Kelas.id()]; if (!k) return pilihKelasDulu(h, 'Tugas tiap kelas berbeda.');
+  var mapel = p.mapelDari(k.id); if (!mapel.some(function (m) { return m.id === _tugas.mapel; })) _tugas.mapel = '';
+  var ts = p.tugasKelas(k.id).filter(function (x) { return !_tugas.mapel || x.mapel === _tugas.mapel; });
+  h.html = '<div class="judul-hal kiri"><h1>Tugas</h1><a class="lencana l-kelas" href="#/">' + esc(k.nama) + '</a></div><p class="ket-hal">Diurutkan dari tenggat yang paling dekat.</p>' + (mapel.length > 1 ? saringan('saringTugas', mapel, _tugas.mapel) : '') +
+    (ts.length ? daftarTugas(ts, p) : kosong({ ikon: 'tugas', judul: 'Belum ada tugas', isi: 'Tugas untuk ' + (_tugas.mapel ? p.mapel[_tugas.mapel].nama + ' ' : '') + k.nama + ' akan muncul di sini.', tombol: '<a class="tbl" href="#/mapel">Baca materi</a>' }));
+  h.pasang = function () { Isi.duluan(ts.slice(0, 5)); };
+  return h;
+};
+
+/* ───────────── Jadwal guru ───────────── */
+var _jadwal = { kelas: '' };
+Halaman.jadwal = function () {
+  var h = { mode: 'siswa', nav: 'jadwal', judul: 'Jadwal Guru' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
+  var p = Siswa.peta, semua = p.semuaJadwal, ada = {}; semua.forEach(function (j) { ada[p.mapel[j.mapel].kelas] = 1; });
+  var kelas = p.semuaKelas.filter(function (k) { return ada[k.id]; }); if (!ada[_jadwal.kelas]) _jadwal.kelas = '';
+  var js = semua.filter(function (j) { return !_jadwal.kelas || p.mapel[j.mapel].kelas === _jadwal.kelas; }), dekat = jadwalTerdekat(js), ini = hariIni();
+  h.html = '<div class="judul-hal kiri"><h1>Jadwal Guru</h1></div><p class="ket-hal">Berulang setiap minggu.</p>' + (semua.length ? (kelas.length > 1 ? saringan('saringJadwal', kelas, _jadwal.kelas) : '') +
+    (dekat ? '<section class="kartu dekat w-' + p.mapel[dekat.j.mapel].warna + '"><span class="kotak-ikon besar">' + ikon('jadwal') + '</span><div><small>' + (dekat.sedang ? 'Sedang mengajar' : 'Berikutnya') + '</small><b>' + esc(p.mapel[dekat.j.mapel].nama + ', ' + p.kelas[p.mapel[dekat.j.mapel].kelas].nama) + '</b>' + (dekat.j.tempat ? '<small>' + esc(dekat.j.tempat) + '</small>' : '') + '</div><span class="lencana ' + (dekat.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + dekat.kapan + '</span></section>' : '') +
+    '<div class="minggu">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) {
+      var d = js.filter(function (j) { return j.hari === n; }); if (!d.length) return '';
+      return '<section class="kartu hari' + (n === ini ? ' ini' : '') + '"><h2>' + NAMA_HARI[n] + (n === ini ? '<span class="lencana">Hari ini</span>' : '') + '</h2><ol>' + d.map(function (j) { return '<li class="jd w-' + p.mapel[j.mapel].warna + '">' + isiJadwal(j, p) + '</li>'; }).join('') + '</ol></section>';
+    }).join('') + '</div>' : kosong({ ikon: 'jadwal', judul: 'Jadwal belum diisi', isi: 'Jadwal mengajar guru akan muncul di sini.' }));
   return h;
 };

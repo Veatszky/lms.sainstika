@@ -2,10 +2,10 @@
    Dimuat hanya bila GAS_URL di js/config.js masih kosong. */
 'use strict';
 var Contoh = (function () {
-  var KUNCI = { Kelas: 'id_kelas', Mapel: 'id_mapel', Bab: 'id_bab', Materi: 'id_materi' }, T, isi, KP = 'st_contoh_1';
+  var KUNCI = { Kelas: 'id_kelas', Mapel: 'id_mapel', Bab: 'id_bab', Materi: 'id_materi', Tugas: 'id_tugas', Jadwal: 'id_jadwal' }, T, isi, KP = 'st_contoh_2';
   function hari(n) { return new Date(Date.now() - n * 864e5).toISOString(); }
   function tanam() {
-    T = { Kelas: [], Mapel: [], Bab: [], Materi: [] }; isi = {}; var n = 0; function id(h) { return h + '-' + (++n); }
+    T = { Kelas: [], Mapel: [], Bab: [], Materi: [], Tugas: [], Jadwal: [] }; isi = {}; var n = 0; function id(h) { return h + '-' + (++n); }
     var MAPEL = { Matematika: ['biru', 'hitung'], Coding: ['merah', 'kode'], Informatika: ['merah', 'monitor'], IPAS: ['oranye', 'labu'] };
     CONTOH_KELAS.forEach(function (k, i) {
       var ik = id('kelas'); T.Kelas.push({ id_kelas: ik, nama: 'Kelas ' + k[0], jenjang: k[1], urutan: i + 1, aktif: true });
@@ -14,7 +14,11 @@ var Contoh = (function () {
         k[2][m].forEach(function (b, x) { var ib = id('bab'); T.Bab.push({ id_bab: ib, id_mapel: im, judul: b[0], urutan: x + 1 }); b[1].forEach(function (c, y) { var ic = id('materi'); T.Materi.push({ id_materi: ic, id_bab: ib, judul: c[0], ringkasan: c[1], status: c[4] || 'publish', urutan: y + 1, diperbarui: hari(c[2]) }); isi[ic] = c[3]; }); });
       });
     });
+    function mapel(k, m) { var a = T.Kelas.filter(function (x) { return x.nama === 'Kelas ' + k; })[0]; return T.Mapel.filter(function (x) { return x.id_kelas === a.id_kelas && x.nama === m; })[0].id_mapel; }
+    CONTOH_TUGAS.forEach(function (t) { var i = id('tugas'), d = t[3] === null ? '' : tanggal(t[3]) + 'T' + (t[4] || '23:59'); T.Tugas.push({ id_tugas: i, id_mapel: mapel(t[0], t[1]), judul: t[2], tenggat: d, status: t[7] || 'publish', diperbarui: hari(t[5]) }); isi[i] = t[6]; });
+    CONTOH_JADWAL.forEach(function (j) { T.Jadwal.push({ id_jadwal: id('jadwal'), hari: j[0], mulai: j[1], selesai: j[2], id_mapel: mapel(j[3], j[4]), tempat: j[5] }); });
   }
+  function tanggal(n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   var s = LS.get(KP); if (s && s.T) { T = s.T; isi = s.isi; } else tanam();
   function cari(t, id) { return T[t].filter(function (r) { return r[KUNCI[t]] === id; })[0] || null; }
   LMS.env = {
@@ -39,8 +43,46 @@ var Contoh = (function () {
     }
   };
 });
-/* [judul, ringkasan, umur hari, isi, status] */
+/* [kelas, mapel, judul, tenggat berapa hari lagi, jam, umur hari, petunjuk, status] */
 var R = String.raw;
+var CONTOH_TUGAS = [
+  ['10', 'Matematika', 'Latihan Sifat Eksponen', 1, '15:00', 1, R`Kerjakan di buku latihan, tulis langkahnya satu per satu.
+
+1. Sederhanakan $2^3 \times 2^5$
+2. Sederhanakan $\dfrac{3^7}{3^4}$
+3. Tentukan nilai $(5^2)^2 \div 5^3$
+
+> **Cara mengumpulkan**
+>
+> Foto jawabanmu, lalu kumpulkan ke guru sebelum tenggat.
+`],
+  ['10', 'Informatika', 'Program Menghitung Predikat', 5, '', 2, `Buat program Python yang meminta nilai, lalu mencetak predikatnya.
+
+| Nilai | Predikat |
+| --- | --- |
+| 90 ke atas | A |
+| 80 sampai 89 | B |
+| di bawah 80 | C |
+
+Coba dengan nilai 95, 80, dan 60. Kumpulkan kodenya, bukan tangkapan layar.
+`],
+  ['10', 'Matematika', 'Rangkuman Bab Eksponen', null, '', 6, 'Rangkum sifat-sifat eksponen dalam satu halaman. Boleh dalam bentuk peta konsep.'],
+  ['10', 'IPAS', 'Mengukur Meja Belajar', -4, '', 9, 'Ukur panjang, lebar, dan tinggi meja belajarmu dalam meter, lalu hitung luas permukaannya.'],
+  ['10', 'Matematika', 'Kuis Logaritma', 9, '', 0, '', 'draft'],
+  ['7', 'Matematika', 'Latihan Bilangan Bulat', 3, '', 1, R`Hitung hasilnya tanpa kalkulator.
+
+1. $-12 + 7$
+2. $15 - (-8)$
+3. $(-6) \times (-9)$
+`],
+  ['7', 'Coding', 'Algoritma Membuat Teh', 6, '', 3, 'Tulis langkah membuat segelas teh manis. Bayangkan yang membacanya robot, jadi tidak boleh ada langkah yang terlewat.']
+];
+/* [hari 1=Senin, mulai, selesai, kelas, mapel, tempat] */
+var CONTOH_JADWAL = [
+  [1, '07:00', '08:30', '7', 'Matematika', 'SMP, Ruang 7A'], [1, '10:15', '11:45', '10', 'Matematika', 'SMK, Ruang X-2'], [2, '09:00', '10:30', '10', 'Informatika', 'SMK, Lab Komputer'], [2, '13:00', '14:00', '7', 'Coding', 'SMP, Lab Komputer'],
+  [3, '07:00', '08:30', '10', 'IPAS', 'SMK, Ruang X-2'], [4, '07:45', '09:15', '7', 'Matematika', 'SMP, Ruang 7A'], [4, '10:15', '', '12', 'Matematika', 'SMK, Ruang XII-1'], [5, '08:00', '09:30', '11', 'Matematika', 'SMK, Ruang XI-1']
+];
+/* [judul, ringkasan, umur hari, isi, status] */
 var CONTOH_KELAS = [
   ['7', 'SMP', {
     Matematika: [['Bilangan Bulat', [

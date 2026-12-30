@@ -1,7 +1,7 @@
 /* inti.js — alat bantu, klien API, dan lapisan data.
    Prinsip kecepatan: tampilkan yang sudah ada di perangkat SEKARANG, periksa versi baru di latar. */
 'use strict';
-var VERSI = '1.0.0';
+var VERSI = '1.1.0';
 
 /* ───────────── Alat bantu ───────────── */
 function $(s, akar) { return (akar || document).querySelector(s); }
@@ -49,6 +49,30 @@ function baru(iso) { var s = Date.now() - Date.parse(iso); return s < 7 * HARI &
 function lalu(iso) {
   var a = new Date(), b = new Date(iso); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
   var n = Math.round((a - b) / HARI); return n <= 0 ? 'Hari ini' : n === 1 ? 'Kemarin' : n < 30 ? n + ' hari lalu' : tgl(iso);
+}
+
+var NAMA_HARI = ['', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+function hariIni() { return (new Date().getDay() + 6) % 7 + 1; }                      // 1 = Senin
+function titik(j) { return String(j).replace(':', '.'); }                            // 07:00 → 07.00
+function rentang(j) { return titik(j.mulai) + (j.selesai ? ' - ' + titik(j.selesai) : ''); }
+/* Tenggat 'YYYY-MM-DDTHH:MM'. Pukul 23:59 berarti "sampai akhir hari", jamnya tidak perlu ditulis. */
+function lewat(t) { return !!t && Date.parse(t) + 6e4 <= Date.now(); }
+function tenggatPendek(t) {
+  if (!t) return 'Tanpa tenggat';
+  if (lewat(t)) return 'Lewat ' + tgl(t, { day: 'numeric', month: 'short' });
+  var a = new Date(), b = new Date(t), j = /23:59$/.test(t) ? '' : ' ' + titik(t.slice(11));
+  a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); var n = Math.round((b - a) / HARI);
+  return n === 0 ? 'Hari ini' + j : n === 1 ? 'Besok' + j : n < 7 ? n + ' hari lagi' : tgl(t, { day: 'numeric', month: 'short' });
+}
+function tenggatPanjang(t) { return tgl(t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (/23:59$/.test(t) ? '' : ' pukul ' + titik(t.slice(11))); }
+function lencanaTenggat(t) { var d = t && !lewat(t) && Date.parse(t) - Date.now() < 2 * HARI; return '<span class="lencana ' + (d ? 'l-dekat' : !t || lewat(t) ? 'l-draft' : 'l-biasa') + '">' + ikon('jam') + tenggatPendek(t) + '</span>'; }
+/* Yang paling dekat tenggatnya di atas, lalu yang tanpa tenggat, terakhir yang sudah lewat. */
+function urutTugas(a, b) {
+  function k(x) { return !x.tenggat ? 1 : lewat(x.tenggat) ? 2 : 0; }
+  var i = k(a), j = k(b);
+  if (i !== j) return i - j;
+  if (i === 1) return a.rev < b.rev ? 1 : -1;
+  return (a.tenggat < b.tenggat ? -1 : a.tenggat > b.tenggat ? 1 : 0) * (i === 2 ? -1 : 1);
 }
 
 /* ───────────── Pemberitahuan & dialog ───────────── */
@@ -148,14 +172,19 @@ function muatContoh() { return muatSkrip('js/demo/logika.js').then(function () {
 /* ───────────── Struktur (peta) siap pakai ───────────── */
 function Peta(d) {
   var p = this; this.d = d;
-  ['kelas', 'mapel', 'bab', 'materi'].forEach(function (t) { p[t] = {}; d[t].forEach(function (x) { p[t][x.id] = x; }); });
+  ['kelas', 'mapel', 'bab', 'materi', 'tugas', 'jadwal'].forEach(function (t) { p[t] = {}; d[t] = d[t] || []; d[t].forEach(function (x) { p[t][x.id] = x; }); });
   function grup(t, k) { var g = {}; d[t].forEach(function (x) { (g[x[k]] = g[x[k]] || []).push(x); }); Object.keys(g).forEach(function (i) { g[i].sort(function (a, b) { return a.urutan - b.urutan; }); }); return function (id) { return g[id] || []; }; }
   this.mapelDari = grup('mapel', 'kelas'); this.babDari = grup('bab', 'mapel'); this.materiDari = grup('materi', 'bab');
+  var gt = {}; d.tugas.forEach(function (x) { (gt[x.mapel] = gt[x.mapel] || []).push(x); });
+  this.tugasDari = function (id) { return (gt[id] || []).slice().sort(urutTugas); };
+  this.semuaJadwal = d.jadwal.filter(function (j) { return p.mapel[j.mapel]; }).sort(function (a, b) { return a.hari - b.hari || (a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0); });
   this.semuaKelas = d.kelas.slice().sort(function (a, b) { return a.urutan - b.urutan; });
 }
-Peta.prototype.jalur = function (m) { var b = this.bab[m.bab], mp = b && this.mapel[b.mapel], k = mp && this.kelas[mp.kelas]; return { bab: b, mapel: mp, kelas: k }; };
+Peta.prototype.jalur = function (m) { var b = this.bab[m.bab], mp = this.mapel[b ? b.mapel : m.mapel], k = mp && this.kelas[mp.kelas]; return { bab: b, mapel: mp, kelas: k }; };
 Peta.prototype.materiMapel = function (id) { var p = this; return this.babDari(id).reduce(function (a, b) { return a.concat(p.materiDari(b.id)); }, []); };
 Peta.prototype.materiKelas = function (id) { var p = this; return this.mapelDari(id).reduce(function (a, m) { return a.concat(p.materiMapel(m.id)); }, []); };
+
+Peta.prototype.tugasKelas = function (id) { var p = this; return this.mapelDari(id).reduce(function (a, m) { return a.concat(p.tugasDari(m.id)); }, []).sort(urutTugas); };
 
 /* ───────────── Data siswa: struktur + isi materi, disimpan di perangkat ───────────── */
 var Siswa = {
@@ -194,7 +223,7 @@ var Isi = {
     LS.set('st_isi', daftar);
   },
   ambil: function (id) {
-    var s = this; return this.janji[id] = this.janji[id] || API.baca('publik.materi', { id: id }).then(function (d) { delete s.janji[id]; s.simpan(d); return d; }, function (e) { delete s.janji[id]; throw e; });
+    var s = this; return this.janji[id] = this.janji[id] || API.baca(Siswa.peta && Siswa.peta.tugas[id] ? 'publik.tugas' : 'publik.materi', { id: id }).then(function (d) { delete s.janji[id]; s.simpan(d); return d; }, function (e) { delete s.janji[id]; throw e; });
   },
   /* Ambil lebih dulu yang hampir pasti dibuka. Mode hemat data hanya mengambil saat jari menyentuh. */
   duluan: function (daftar, segera) {
@@ -204,8 +233,8 @@ var Isi = {
     if (segera) f(); else setTimeout(f, 150 + Math.random() * 600);                                // jeda acak: satu kelas tidak meminta serentak
   },
   bersihkan: function () {                             // materi yang ditarik/dihapus guru ikut hilang dari perangkat
-    var p = Siswa.peta, c = this.c; Object.keys(c).forEach(function (id) { if (!p.materi[id]) delete c[id]; });
+    var p = Siswa.peta, c = this.c; Object.keys(c).forEach(function (id) { if (!p.materi[id] && !p.tugas[id]) delete c[id]; });
     var d = LS.get('st_isi', []); if (!d.length || API.contoh()) return;
-    LS.set('st_isi', d.filter(function (id) { if (p.materi[id]) return true; LS.del('st_isi_' + id); return false; }));
+    LS.set('st_isi', d.filter(function (id) { if (p.materi[id] || p.tugas[id]) return true; LS.del('st_isi_' + id); return false; }));
   }
 };
