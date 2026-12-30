@@ -1,0 +1,8 @@
+Pustaka dan font sumber terbuka yang disertakan di aplikasi ini:
+
+marked 18.4.5            MIT                      https://github.com/markedjs/marked
+DOMPurify 3.5.2          Apache-2.0 atau MPL-2.0  https://github.com/cure53/DOMPurify
+KaTeX 0.19.4             MIT                      https://github.com/KaTeX/KaTeX
+Ikon Lucide 1.96.0       ISC                      https://github.com/lucide-icons/lucide   (js/ikon.js)
+Plus Jakarta Sans        SIL OFL 1.1              https://github.com/tokotype/PlusJakartaSans
+JetBrains Mono           SIL OFL 1.1              https://github.com/JetBrains/JetBrainsMono
