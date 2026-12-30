@@ -51,7 +51,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 /* ───────────── Kerangka: sidebar (laptop), header + navigasi bawah (HP) ───────────── */
 var MENU = {                                           // [halaman, tulisan di laptop, alamat, ikon, tulisan pendek di HP]
   siswa: [['beranda', 'Beranda', '#/', 'beranda'], ['mapel', 'Mapel', '#/mapel', 'mapel'], ['tugas', 'Tugas', '#/tugas', 'tugas'], ['jadwal', 'Jadwal Guru', '#/jadwal', 'jadwal', 'Jadwal'], ['cari', 'Cari', '#/cari', 'cari']],
-  guru: [['guruMateri', 'Materi', '#/guru/materi', 'materi'], ['guruTugas', 'Tugas', '#/guru/tugas', 'tugas'], ['guruJadwal', 'Jadwal Mengajar', '#/guru/jadwal', 'jadwal', 'Jadwal'], ['guruStruktur', 'Struktur Kelas', '#/guru/struktur', 'struktur', 'Struktur']]
+  guru: [['guruMateri', 'Materi', '#/guru/materi', 'materi'], ['guruTugas', 'Tugas', '#/guru/tugas', 'tugas'], ['guruJadwal', 'Jadwal Saya', '#/guru/jadwal', 'jadwal', 'Jadwal'], ['guruStruktur', 'Struktur Kelas', '#/guru/struktur', 'struktur', 'Struktur']]
 };
 var Shell = {
   mode: '',
@@ -92,7 +92,8 @@ var Aksi = {
   saringCari: function (b) { _cari.mapel = b.dataset.id; $$('.saring button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); Router.kini.hasil(); },
   pilihKelas: function (b) { Kelas.pilih(b.dataset.id); Router.tampil(); },
   saringTugas: function (b) { _tugas.mapel = b.dataset.id; Router.tampil(true); },
-  saringJadwal: function (b) { _jadwal.kelas = b.dataset.id; Router.tampil(true); },
+  pilihHari: function (b) { _jadwal.hari = +b.dataset.id; Router.tampil(true); },
+  tipeSenin: function (b) { _jadwal.tipe = b.dataset.id; _jadwal.hari = 1; Router.tampil(true); },
   lompat: function (b) { var t = document.getElementById(b.dataset.ke); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); },
   bagikan: function () { window.open('https://wa.me/?text=' + encodeURIComponent(Router.kini.judul + '\n' + location.href), '_blank', 'noopener'); },
   salinKode: function (b) { salinTeks($('code', b.closest('.kode')).textContent).then(function (ok) { var s = $('span', b); s.textContent = ok ? 'Tersalin' : 'Gagal'; setTimeout(function () { s.textContent = 'Salin'; }, 1500); }); }

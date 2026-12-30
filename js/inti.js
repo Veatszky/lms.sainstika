@@ -1,7 +1,7 @@
 /* inti.js — alat bantu, klien API, dan lapisan data.
    Prinsip kecepatan: tampilkan yang sudah ada di perangkat SEKARANG, periksa versi baru di latar. */
 'use strict';
-var VERSI = '1.1.0';
+var VERSI = '1.2.0';
 
 /* ───────────── Alat bantu ───────────── */
 function $(s, akar) { return (akar || document).querySelector(s); }
@@ -177,7 +177,8 @@ function Peta(d) {
   this.mapelDari = grup('mapel', 'kelas'); this.babDari = grup('bab', 'mapel'); this.materiDari = grup('materi', 'bab');
   var gt = {}; d.tugas.forEach(function (x) { (gt[x.mapel] = gt[x.mapel] || []).push(x); });
   this.tugasDari = function (id) { return (gt[id] || []).slice().sort(urutTugas); };
-  this.semuaJadwal = d.jadwal.filter(function (j) { return p.mapel[j.mapel]; }).sort(function (a, b) { return a.hari - b.hari || (a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0); });
+  d.senin = d.senin || 'upacara'; d.jadwal.forEach(function (j) { j.jenis = j.jenis || ''; j.nama = j.nama || ''; j.tipe = j.tipe || ''; });
+  this.semuaJadwal = d.jadwal.filter(function (j) { return j.jenis || p.mapel[j.mapel]; }).sort(function (a, b) { return a.hari - b.hari || (a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0); });
   this.semuaKelas = d.kelas.slice().sort(function (a, b) { return a.urutan - b.urutan; });
 }
 Peta.prototype.jalur = function (m) { var b = this.bab[m.bab], mp = this.mapel[b ? b.mapel : m.mapel], k = mp && this.kelas[mp.kelas]; return { bab: b, mapel: mp, kelas: k }; };

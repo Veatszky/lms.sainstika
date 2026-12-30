@@ -19,6 +19,7 @@ var LMS = { A: {}, env: null };
     Materi: { kunci: 'id_materi', induk: 'Bab', kolom: 'id_bab', pilih: 'Pilih bab terlebih dahulu', sebut: 'Materi', aksi: 'materi' },
     Tugas: { kunci: 'id_tugas', induk: 'Mapel', kolom: 'id_mapel', pilih: 'Pilih mapel terlebih dahulu', sebut: 'Tugas', aksi: 'tugas' }
   };
+  var KEGIATAN = { istirahat: 'Istirahat', ekskul: 'Ekskul', upacara: 'Upacara', rapat: 'Rapat', lain: 'Kegiatan' };
   var JAM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   function galat(code, pesan, tambahan) { var e = new Error(pesan); e.code = code; e.tambahan = tambahan || null; return e; }
@@ -69,11 +70,15 @@ var LMS = { A: {}, env: null };
       if (guru) o.status = t.status === 'publish' ? 'publish' : 'draft';
       return o;
     });
-    var jadwal = db().all('Jadwal').filter(function (j) { return adaM[j.id_mapel]; }).map(function (j) {
-      return { id: j.id_jadwal, hari: Number(j.hari) || 1, mulai: String(j.mulai), selesai: String(j.selesai || ''), mapel: j.id_mapel, tempat: String(j.tempat || '') };
+    var jadwal = db().all('Jadwal').filter(function (j) { return j.jenis || adaM[j.id_mapel]; }).map(function (j) {
+      var o = { id: j.id_jadwal, hari: Number(j.hari) || 1, mulai: String(j.mulai), selesai: String(j.selesai || ''), mapel: j.jenis ? '' : j.id_mapel, tempat: String(j.tempat || '') };
+      if (j.jenis) { o.jenis = pilih(String(j.jenis), Object.keys(KEGIATAN), 'lain'); o.nama = String(j.nama || KEGIATAN[o.jenis]); }
+      if (o.hari === 1 && j.tipe) o.tipe = String(j.tipe);
+      return o;
     }).sort(function (a, b) { return a.hari - b.hari || (a.mulai < b.mulai ? -1 : a.mulai > b.mulai ? 1 : 0); });
-    return { kelas: kelas, mapel: mapel, bab: bab, materi: materi, tugas: tugas, jadwal: jadwal };
+    return { kelas: kelas, mapel: mapel, bab: bab, materi: materi, tugas: tugas, jadwal: jadwal, senin: tipeSenin() };
   }
+  function tipeSenin() { var r = db().get('Setelan', 'senin'); return r && r.nilai === 'biasa' ? 'biasa' : 'upacara'; }
   /* v = sidik isi peta. Bila perangkat sudah punya versi yang sama, server cukup menjawab {sama:true}. */
   function peta(guru, p) {
     var h = LMS.env.ingat(guru ? 'peta_guru' : 'peta_siswa', function () { var d = susunPeta(guru); return { v: LMS.env.sidik(JSON.stringify(d)), peta: d }; });
@@ -149,20 +154,40 @@ var LMS = { A: {}, env: null };
     };
   });
 
-  /* ───── Jadwal mengajar: berulang tiap minggu ───── */
-  A['jadwal.simpan'] = {
+  /* ───── Jadwal guru: mengajar dan kegiatan lain, berulang tiap minggu ───── */
+  function simpanJadwal(p) {
+    var hari = Number(p.hari), mulai = String(p.mulai || ''), selesai = String(p.selesai || ''), jenis = String(p.jenis || '');
+    if (!(hari >= 1 && hari <= 7) || hari % 1) throw salah('hari', 'Pilih hari');
+    if (!JAM.test(mulai)) throw salah('mulai', 'Jam mulai wajib diisi');
+    if (selesai && !JAM.test(selesai)) throw salah('selesai', 'Jam selesai tidak valid');
+    if (selesai && selesai <= mulai) throw salah('selesai', 'Jam selesai harus setelah jam mulai');
+    if (jenis && !KEGIATAN.hasOwnProperty(jenis)) throw salah('jenis', 'Pilih jenis kegiatan');
+    if (!jenis && (!p.id_mapel || !db().get('Mapel', String(p.id_mapel)))) throw salah('id_mapel', 'Pilih kelas dan mapel');
+    return simpan('Jadwal', p, {
+      hari: hari, mulai: mulai, selesai: selesai, id_mapel: jenis ? '' : String(p.id_mapel), tempat: teks(p.tempat, 'tempat', 'Tempat', 80, false),
+      jenis: jenis, nama: jenis ? teks(p.nama, 'nama', 'Nama kegiatan', 60, false) || KEGIATAN[jenis] : '', tipe: hari === 1 ? pilih(p.tipe, ['upacara', 'biasa'], '') : ''
+    }, null, true);
+  }
+  A['jadwal.simpan'] = { guru: true, tulis: true, fn: simpanJadwal };
+  A['jadwal.hapus'] = { guru: true, tulis: true, fn: function (p) { var id = String(p.id || ''); db().remove('Jadwal', id); return { id: id }; } };
+  /* Beberapa jadwal sekaligus: satu kiriman, satu kali tulis, gagal satu = tidak ada yang berubah. */
+  A['jadwal.kelola'] = {
     guru: true, tulis: true,
     fn: function (p) {
-      var hari = Number(p.hari), mulai = String(p.mulai || ''), selesai = String(p.selesai || '');
-      if (!(hari >= 1 && hari <= 7) || hari % 1) throw salah('hari', 'Pilih hari');
-      if (!JAM.test(mulai)) throw salah('mulai', 'Jam mulai wajib diisi');
-      if (selesai && !JAM.test(selesai)) throw salah('selesai', 'Jam selesai tidak valid');
-      if (selesai && selesai <= mulai) throw salah('selesai', 'Jam selesai harus setelah jam mulai');
-      if (!p.id_mapel || !db().get('Mapel', String(p.id_mapel))) throw salah('id_mapel', 'Pilih kelas dan mapel');
-      return simpan('Jadwal', p, { hari: hari, mulai: mulai, selesai: selesai, id_mapel: String(p.id_mapel), tempat: teks(p.tempat, 'tempat', 'Tempat', 80, false) }, null, true);
+      var d = Array.isArray(p.daftar) ? p.daftar : [], h = Array.isArray(p.hapus) ? p.hapus : [];
+      if (d.length + h.length > 100) throw galat('VALIDASI', 'Terlalu banyak jadwal dalam satu kiriman.');
+      h.forEach(function (id) { db().remove('Jadwal', String(id)); });
+      return { ids: d.map(function (x) { return simpanJadwal(x || {}).id; }) };
     }
   };
-  A['jadwal.hapus'] = { guru: true, tulis: true, fn: function (p) { var id = String(p.id || ''); db().remove('Jadwal', id); return { id: id }; } };
+  A['jadwal.senin'] = {
+    guru: true, tulis: true,
+    fn: function (p) {
+      var t = p.tipe === 'biasa' ? 'biasa' : 'upacara';
+      if (db().get('Setelan', 'senin')) db().update('Setelan', 'senin', { nilai: t }); else db().insert('Setelan', { kunci: 'senin', nilai: t });
+      return { tipe: t };
+    }
+  };
 
   /* ───── Struktur: kelas, mapel, bab ───── */
   function simpan(t, p, baris, induk, tanpaUrutan) {

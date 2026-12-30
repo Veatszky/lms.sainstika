@@ -59,7 +59,7 @@ function tungguGuru(h) {
 function galatIsian(form, kolom, teks) {
   $$('.salah', form).forEach(function (x) { x.classList.remove('salah'); }); $$('.galat-isian', form).forEach(function (x) { x.innerHTML = ''; });
   if (!kolom) return; var i = form.querySelector('[name="' + kolom + '"]'); if (!i) return pesan(teks, 'galat');
-  var w = i.closest('.isian,.ed-judul,.ed-tulis') || i.parentNode; w.classList.add('salah'); var g = $('.galat-isian', w) || form.querySelector('.galat-isian'); if (g) g.innerHTML = ikon('galat') + esc(teks); i.focus();
+  var w = i.closest('.isian,.pilihan,.ed-judul,.ed-tulis') || i.parentNode; w.classList.add('salah'); var g = $('.galat-isian', w) || form.querySelector('.galat-isian'); if (g) g.innerHTML = ikon('galat') + esc(teks); i.focus();
 }
 function sibuk(b, teks) { var lama = b.innerHTML; b.disabled = true; b.textContent = teks; return function () { b.disabled = false; b.innerHTML = lama; }; }
 
@@ -144,46 +144,106 @@ function hapusMateri(m, jenis) {
   });
 }
 
-/* ───────────── Jadwal mengajar ───────────── */
+/* ───────────── Jadwal: mengajar dan kegiatan lain ───────────── */
 var _isianJadwal = { kelas: '', mapel: '', tempat: '' };        // isian terakhir, agar mengisi satu minggu tidak mengulang dari nol
 Halaman.guruJadwal = function () {
-  if (!wajibMasuk()) return null; var h = { mode: 'guru', nav: 'guruJadwal', judul: 'Jadwal Mengajar' }; if (tungguGuru(h)) return h;
-  var p = Guru.peta, js = p.semuaJadwal, ini = hariIni(), akhirPekan = js.some(function (j) { return j.hari === 7; });
-  if (!p.d.mapel.length) { h.html = '<h1>Jadwal Mengajar</h1><p class="ket-hal"></p>' + kosong({ ikon: 'jadwal', judul: 'Mapel belum ada', isi: 'Isi kelas dan mapel dulu di menu Struktur Kelas.', tombol: '<a class="tbl utama" href="#/guru/struktur">Buka Struktur Kelas</a>' }); return h; }
-  h.html = '<div class="judul-hal"><h1>Jadwal Mengajar</h1><button type="button" class="tbl utama bukan-hp" data-aksi="tambahJadwal" data-hari="' + (js.length ? ini : 1) + '">' + ikon('tambah') + 'Tambah jadwal</button></div><p class="ket-hal">Berulang setiap minggu dan terlihat oleh siswa. Klik jadwal untuk mengubahnya.</p><div class="minggu penuh">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) {
-    if (n === 7 && !akhirPekan) return ''; var d = js.filter(function (j) { return j.hari === n; });
-    return '<section class="kartu hari' + (n === ini ? ' ini' : '') + '" aria-label="' + NAMA_HARI[n] + '"><h2>' + NAMA_HARI[n] + (n === ini ? '<span class="lencana">Hari ini</span>' : '') + '</h2><ol>' + d.map(function (j) { return '<li><button type="button" class="jd w-' + p.mapel[j.mapel].warna + '" data-aksi="editJadwal" data-id="' + j.id + '" data-k="j-' + j.id + '">' + isiJadwal(j, p) + '</button></li>'; }).join('') + '</ol><button type="button" class="tbl tambah" data-aksi="tambahJadwal" data-hari="' + n + '" data-k="h-' + n + '" aria-label="Tambah jadwal ' + NAMA_HARI[n] + '">' + ikon('tambah') + 'Tambah</button></section>';
-  }).join('') + '</div>';
+  if (!wajibMasuk()) return null; var h = { mode: 'guru', nav: 'guruJadwal', judul: 'Jadwal Saya' }; if (tungguGuru(h)) return h;
+  h.html = '<div class="judul-hal"><h1>Jadwal Saya</h1><button type="button" class="tbl utama bukan-hp" data-aksi="tambahJadwal" data-hari="' + hariIni() + '">' + ikon('tambah') + 'Tambah jadwal</button></div><p class="ket-hal">Berulang setiap minggu dan terlihat oleh siswa. Klik jadwal untuk mengubahnya.</p>' + papanJadwal(Guru.peta.semuaJadwal, Guru.peta, true);
   return h;
+};
+function jadwalSenin(tipe) { return Guru.peta.semuaJadwal.filter(function (j) { return j.hari === 1 && j.tipe === tipe; }); }
+function lawanTipe(t) { return t === 'biasa' ? 'upacara' : 'biasa'; }
+function tombolHari(n, tipe) {
+  var l = lawanTipe(tipe), ini = n === 1 ? jadwalSenin(tipe).length : 0, lain = n === 1 ? jadwalSenin(l).length : 0, umum = n === 1 ? jadwalSenin('').length : 0;
+  function tbl(aksi, ik, teks) { return '<button type="button" class="tbl tambah" ' + aksi + '>' + ikon(ik) + '<span>' + teks + '</span></button>'; }
+  return (umum && !ini && !lain ? tbl('data-aksi="salinSenin" data-id=""', 'salin', 'Bedakan jam dua tipe Senin') : !ini && lain ? tbl('data-aksi="salinSenin" data-id="' + tipe + '"', 'salin', 'Salin dari Senin ' + (l === 'biasa' ? 'tanpa upacara' : 'upacara')) : '') +
+    '<button type="button" class="tbl tambah" data-aksi="tambahJadwal" data-hari="' + n + '" data-k="h-' + n + '" aria-label="Tambah jadwal ' + NAMA_HARI[n] + '">' + ikon('tambah') + 'Tambah</button>';
+}
+/* Satu pintu untuk menambah, mengubah, dan menghapus beberapa jadwal sekaligus. */
+function kirimJadwal(daftar, hapus, teks) {
+  Guru.langsung('jadwal.kelola', { hapus: hapus, daftar: daftar.map(function (j) { var q = Object.assign({}, j, { id_mapel: j.mapel }); delete q.mapel; return q; }) }, function (dt) {
+    dt.jadwal = dt.jadwal.filter(function (j) { return hapus.indexOf(j.id) < 0; });
+    daftar.forEach(function (j) { var y = Object.assign({}, j); delete y.baru; var ada = dt.jadwal.filter(function (z) { return z.id === j.id; })[0]; if (ada) Object.assign(ada, y); else dt.jadwal.push(y); });
+  }); pesan(teks);
+}
+Aksi.pakaiSenin = function (b) { var t = b.dataset.id; _jadwal.tipe = ''; Guru.langsung('jadwal.senin', { tipe: t }, function (d) { d.senin = t; }); pesan('Senin ' + TIPE_SENIN[t].toLowerCase() + ' berlaku mulai sekarang'); };
+/* Membuat tipe Senin yang satunya dari jadwal yang sudah ada, jamnya digeser sekaligus.
+   data-id berisi tipe tujuan. Kosong berarti jadwal Senin yang ada belum bertipe: jadwal itu ikut diberi tipe. */
+Aksi.salinSenin = function (b) {
+  var tujuan = b.dataset.id, asal = jadwalSenin(tujuan ? lawanTipe(tujuan) : '');
+  function menit(t) { return +t.slice(0, 2) * 60 + +t.slice(3); }
+  var u = asal.filter(function (j) { return j.jenis === 'upacara' && j.selesai; })[0], lama = u ? menit(u.selesai) - menit(u.mulai) : 45;
+  function pilihTipe(t) { return '<label><input type="radio" name="asli" value="' + t + '"' + (t === 'upacara' ? ' checked' : '') + '>' + TIPE_SENIN[t] + '</label>'; }
+  dialog('<h2>' + (tujuan ? 'Salin ke Senin ' + TIPE_SENIN[tujuan].toLowerCase() : 'Bedakan dua tipe Senin') + '</h2><form novalidate class="form-jadwal">' +
+    (tujuan ? '' : '<fieldset class="pilihan"><legend>Jadwal Senin yang sekarang untuk</legend>' + pilihTipe('upacara') + pilihTipe('biasa') + '</fieldset>') +
+    '<div class="dua"><label class="isian"><span id="sLabel"></span><select name="arah"><option value="-1">Lebih awal</option><option value="1">Lebih lambat</option><option value="0">Tetap sama</option></select></label><label class="isian"><span>Menit</span><input type="number" name="menit" min="0" max="300" step="5" inputmode="numeric" value="' + lama + '"><span class="galat-isian" role="alert"></span></label></div><p class="catatan">' + ikon('info') + '<span id="sContoh"></span></p>' +
+    '<div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama">' + (tujuan ? 'Salin' : 'Simpan') + '</button></div></form>', function (d) {
+    var f = $('form', d);
+    function ke() { return tujuan || lawanTipe(f.asli.value); }
+    function hitung() {
+      var g = f.arah.value * (Math.round(+f.menit.value) || 0), k = ke(), luar = false;
+      function geser(t) { if (!t) return ''; var m = menit(t) + g; if (m < 0 || m > 1439) { luar = true; return t; } return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+      var js = asal.filter(function (j) { return k === 'upacara' || j.jenis !== 'upacara'; }).map(function (j) { return Object.assign({}, j, { id: uuid(), baru: true, tipe: k, mulai: geser(j.mulai), selesai: geser(j.selesai), dari: j }); });
+      return { js: js, luar: luar };
+    }
+    function atur() {
+      f.menit.disabled = f.arah.value === '0'; var h = hitung(), c = h.js.filter(function (j) { return !j.jenis; })[0] || h.js[0], t = TIPE_SENIN[ke()].toLowerCase(); $('#sLabel', d).textContent = 'Jam ' + t;
+      $('#sContoh', d).textContent = c ? 'Akan dibuat ' + h.js.length + ' jadwal ' + t + '. Contoh: ' + infoJadwal(c, Guru.peta).lengkap + ', ' + (c.mulai === c.dari.mulai ? 'tetap ' + titik(c.mulai) : 'dari ' + titik(c.dari.mulai) + ' menjadi ' + titik(c.mulai)) + '.' : 'Belum ada jadwal yang bisa disalin.';
+    }
+    f.arah.value = ke() === 'biasa' ? '-1' : '1'; atur();
+    f.addEventListener('change', function (e) { if (e.target.name === 'asli') f.arah.value = ke() === 'biasa' ? '-1' : '1'; atur(); }); f.menit.addEventListener('input', atur);
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); galatIsian(f); var h = hitung(); if (h.luar) return galatIsian(f, 'menit', 'Ada jam yang melewati tengah malam'); if (!h.js.length) return;
+      var kirim = h.js.map(function (j) { var q = Object.assign({}, j); delete q.dari; return q; });
+      if (!tujuan) kirim = asal.map(function (j) { return Object.assign({}, j, { tipe: f.asli.value }); }).concat(kirim);
+      d.tutup(); kirimJadwal(kirim, [], tujuan ? kirim.length + ' jadwal disalin' : 'Dua tipe Senin siap dipakai');
+    });
+  });
 };
 Aksi.tambahJadwal = function (b) { formJadwal(null, +b.dataset.hari); };
 Aksi.editJadwal = function (b) { formJadwal(Guru.peta.jadwal[b.dataset.id]); };
+function daftarHari(js) { return js.map(function (j) { return NAMA_HARI[j.hari] + (j.tipe ? ' ' + TIPE_SENIN[j.tipe].toLowerCase() : ''); }).join(', '); }
 function formJadwal(x, hari) {
-  var p = Guru.peta, baruX = !x, L = _isianJadwal, tempat = {}; p.semuaJadwal.forEach(function (j) { if (j.tempat) tempat[j.tempat] = 1; });
-  x = x || { hari: hari, mulai: '', selesai: '', mapel: L.mapel, tempat: L.tempat };
-  dialog('<h2>' + (baruX ? 'Tambah' : 'Edit') + ' jadwal</h2><form novalidate class="form-jadwal"><fieldset class="pilihan tujuh"><legend>Hari</legend>' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<label><input type="radio" name="hari" value="' + n + '"' + (n === x.hari ? ' checked' : '') + '><span aria-hidden="true">' + NAMA_HARI[n].slice(0, 3) + '</span><span class="sr">' + NAMA_HARI[n] + '</span></label>'; }).join('') + '</fieldset>' +
+  var p = Guru.peta, baruX = !x, L = _isianJadwal, tempat = {}, lihat = _jadwal.tipe || p.d.senin; p.semuaJadwal.forEach(function (j) { if (j.tempat) tempat[j.tempat] = 1; });
+  x = x || { hari: hari, mulai: '', selesai: '', mapel: L.mapel, tempat: L.tempat, jenis: '', nama: '', tipe: lihat };
+  /* Istirahat Senin sampai Jumat = lima jadwal yang isinya sama. Ubah satu, yang lain bisa ikut. */
+  var kembar = baruX ? [] : p.semuaJadwal.filter(function (j) { return j.id !== x.id && j.jenis === x.jenis && j.mulai === x.mulai && j.selesai === x.selesai && (x.jenis ? j.nama === x.nama : j.mapel === x.mapel); });
+  function radio(nama, d, kini, tipe) { return d.map(function (o) { return '<label><input type="' + (tipe || 'radio') + '" name="' + nama + '" value="' + o[0] + '"' + (o[0] === kini ? ' checked' : '') + '>' + o[1] + '</label>'; }).join(''); }
+  dialog('<h2>' + (baruX ? 'Tambah' : 'Edit') + ' jadwal</h2><form novalidate class="form-jadwal"><div class="ruas" role="group" aria-label="Macam jadwal">' + radio('macam', [['ajar', 'Mengajar'], ['kegiatan', 'Kegiatan lain']], x.jenis ? 'kegiatan' : 'ajar') + '</div>' +
+    '<fieldset class="pilihan jenis" data-keg><legend>Jenis</legend>' + radio('jenis', Object.keys(KEGIATAN).map(function (k) { return [k, ikon(KEGIATAN[k][2]) + KEGIATAN[k][0]]; }), x.jenis || 'istirahat') + '</fieldset><label class="isian" id="jNama"><span>Nama kegiatan</span><input name="nama" maxlength="60" autocomplete="off" value="' + esc(x.jenis && x.nama !== KEGIATAN[x.jenis][0] ? x.nama : '') + '"><span class="galat-isian" role="alert"></span></label>' +
+    '<div class="dua susun" data-ajar><label class="isian"><span>Kelas</span><select name="kelas"></select><span class="galat-isian" role="alert"></span></label><label class="isian"><span>Mapel</span><select name="id_mapel"></select><span class="galat-isian" role="alert"></span></label></div>' +
+    '<fieldset class="pilihan tujuh"><legend>Hari' + (baruX ? ' <i>boleh lebih dari satu</i>' : '') + '</legend>' + radio('hari', [1, 2, 3, 4, 5, 6, 7].map(function (n) { return [n, '<span aria-hidden="true">' + NAMA_HARI[n].slice(0, 3) + '</span><span class="sr">' + NAMA_HARI[n] + '</span>']; }), x.hari, baruX ? 'checkbox' : 'radio') + '<span class="galat-isian" role="alert"></span></fieldset>' +
+    '<fieldset class="pilihan rata" id="jTipe"><legend>Senin yang mana?</legend>' + radio('tipe', [['upacara', 'Ada upacara'], ['biasa', 'Tanpa upacara'], ['', 'Keduanya']], x.tipe) + '</fieldset>' +
     '<div class="dua"><label class="isian"><span>Mulai</span><input type="time" name="mulai" value="' + x.mulai + '"><span class="galat-isian" role="alert"></span></label><label class="isian"><span>Selesai <i>opsional</i></span><input type="time" name="selesai" value="' + x.selesai + '"><span class="galat-isian" role="alert"></span></label></div>' +
-    '<div class="dua"><label class="isian"><span>Kelas</span><select name="kelas"></select></label><label class="isian"><span>Mapel</span><select name="id_mapel"></select><span class="galat-isian" role="alert"></span></label></div>' +
-    '<label class="isian"><span>Tempat <i>opsional</i></span><input name="tempat" maxlength="60" autocomplete="off" list="dTempat" placeholder="Misalnya Ruang 8A atau Lab Komputer" value="' + esc(x.tempat) + '"><datalist id="dTempat">' + Object.keys(tempat).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></label><p class="catatan" id="jBentrok" hidden>' + ikon('info') + '<span></span></p>' +
+    '<label class="isian"><span>Tempat <i>opsional</i></span><input name="tempat" maxlength="80" autocomplete="off" list="dTempat" placeholder="Misalnya Ruang 8A" value="' + esc(x.tempat) + '"><datalist id="dTempat">' + Object.keys(tempat).map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist></label>' +
+    (kembar.length ? '<label class="centang"><input type="checkbox" name="semua"' + (x.jenis ? ' checked' : '') + '><span>Berlaku juga untuk jadwal yang sama di ' + daftarHari(kembar) + '</span></label>' : '') + '<p class="catatan" id="jBentrok" hidden>' + ikon('info') + '<span></span></p>' +
     '<div class="dialog-aksi">' + (baruX ? '' : '<button type="button" class="tbl hapus-kiri" id="jHapus" aria-label="Hapus jadwal">' + ikon('sampah') + '<span>Hapus</span></button>') + '<button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama">Simpan</button></div></form>', function (d) {
     var f = $('form', d);
+    function keg() { return f.macam.value === 'kegiatan'; }
+    function hariPilih() { return $$('[name=hari]:checked', f).map(function (i) { return +i.value; }); }
+    function ikut() { return f.semua && f.semua.checked ? kembar : []; }
     function isiPilihan(kelas, mapel) {
       var ms = kelas ? p.mapelDari(kelas) : []; if (!mapel && ms.length === 1) mapel = ms[0].id;
       f.kelas.innerHTML = opsi(p.semuaKelas.map(function (k) { return [k.id, k.nama]; }), kelas, 'Pilih kelas'); f.id_mapel.innerHTML = opsi(ms.map(function (m) { return [m.id, m.nama]; }), mapel, kelas && !ms.length ? 'Belum ada mapel' : 'Pilih mapel'); f.id_mapel.disabled = !kelas;
     }
-    /* Jam yang bertabrakan cukup diberi tahu. Kelas gabungan memang bisa berlangsung bersamaan. */
-    function bentrok() {
-      var hr = +f.hari.value, a = f.mulai.value, b = f.selesai.value || a, n = a && p.semuaJadwal.filter(function (j) { return j.id !== x.id && j.hari === hr && (j.mulai === a || (j.mulai < b && (j.selesai || j.mulai) > a)); })[0], w = $('#jBentrok', d);
-      w.hidden = !n; if (n) $('span', w).textContent = 'Bersamaan dengan ' + p.mapel[n.mapel].nama + ' ' + p.kelas[p.mapel[n.mapel].kelas].nama + ', ' + rentang(n) + '. Tetap bisa disimpan.';
+    function atur() {
+      var k = keg(), jn = f.jenis.value, hr = hariPilih(); $('[data-keg]', f).hidden = !k; $('[data-ajar]', f).hidden = k; $('#jTipe', f).hidden = hr.indexOf(1) < 0;
+      $('#jNama', f).hidden = !k || !KEGIATAN[jn][3]; f.nama.placeholder = KEGIATAN[jn][3];
+      /* Jam yang bertabrakan cukup diberi tahu. Kelas gabungan memang bisa berlangsung bersamaan. */
+      var a = f.mulai.value, b = f.selesai.value || a, t = f.tipe.value, abai = ikut(), n = a && p.semuaJadwal.filter(function (j) { return j.id !== x.id && abai.indexOf(j) < 0 && hr.indexOf(j.hari) >= 0 && (j.hari !== 1 || !t || berlaku(j, t)) && (j.mulai === a || (j.mulai < b && (j.selesai || j.mulai) > a)); })[0], w = $('#jBentrok', f);
+      w.hidden = !n; if (n) $('span', w).textContent = 'Bersamaan dengan ' + infoJadwal(n, p).lengkap + ', ' + NAMA_HARI[n.hari] + ' ' + rentang(n) + '. Tetap bisa disimpan.';
     }
-    var m0 = p.mapel[x.mapel]; isiPilihan(m0 ? m0.kelas : p.kelas[L.kelas] ? L.kelas : '', m0 ? m0.id : ''); bentrok(); (baruX ? f.mulai : $('input:checked', f)).focus();
-    f.addEventListener('change', function (e) { if (e.target.name === 'kelas') { var lama = p.mapel[x.mapel], sama = p.mapelDari(f.kelas.value).filter(function (m) { return lama && m.nama === lama.nama; })[0]; isiPilihan(f.kelas.value, sama ? sama.id : ''); } bentrok(); });
-    if (!baruX) $('#jHapus', d).addEventListener('click', function () { d.tutup(); konfirmasi({ judul: 'Hapus jadwal ini?', isi: NAMA_HARI[x.hari] + ' ' + rentang(x) + ', ' + m0.nama + ' ' + p.kelas[m0.kelas].nama + '.', ya: 'Hapus', bahaya: true }).then(function (ya) { if (!ya) return; Guru.langsung('jadwal.hapus', { id: x.id }, function (dt) { dt.jadwal = dt.jadwal.filter(function (j) { return j.id !== x.id; }); }); pesan('Jadwal dihapus'); }); });
+    var m0 = p.mapel[x.mapel]; isiPilihan(m0 ? m0.kelas : p.kelas[L.kelas] ? L.kelas : '', m0 ? m0.id : ''); atur(); $('input:checked', f).focus({ preventScroll: true });
+    f.addEventListener('change', function (e) { if (e.target.name === 'kelas') { var lama = p.mapel[x.mapel], sama = p.mapelDari(f.kelas.value).filter(function (m) { return lama && m.nama === lama.nama; })[0]; isiPilihan(f.kelas.value, sama ? sama.id : ''); } atur(); });
+    if (!baruX) $('#jHapus', d).addEventListener('click', function () { var g = [x].concat(ikut()); d.tutup(); konfirmasi({ judul: g.length > 1 ? 'Hapus ' + g.length + ' jadwal ini?' : 'Hapus jadwal ini?', isi: infoJadwal(x, p).lengkap + ', ' + rentang(x) + '. Hari: ' + daftarHari(g) + '.', ya: 'Hapus', bahaya: true }).then(function (ya) { if (ya) kirimJadwal([], g.map(function (j) { return j.id; }), g.length > 1 ? g.length + ' jadwal dihapus' : 'Jadwal dihapus'); }); });
     f.addEventListener('submit', function (e) {
-      e.preventDefault(); galatIsian(f); var o = { hari: +f.hari.value, mulai: f.mulai.value, selesai: f.selesai.value, tempat: f.tempat.value.trim() }, mp = f.id_mapel.value, id = x.id || uuid();
-      if (!o.mulai) return galatIsian(f, 'mulai', 'Isi jam mulai'); if (o.selesai && o.selesai <= o.mulai) return galatIsian(f, 'selesai', 'Harus setelah jam mulai'); if (!mp) return galatIsian(f, f.kelas.value ? 'id_mapel' : 'kelas', 'Pilih kelas dan mapel');
-      _isianJadwal = { kelas: f.kelas.value, mapel: mp, tempat: o.tempat }; d.tutup(); var q = Object.assign({ id: id, id_mapel: mp }, o); if (baruX) q.baru = true;
-      Guru.langsung('jadwal.simpan', q, function (dt) { if (baruX) dt.jadwal.push(Object.assign({ id: id, mapel: mp }, o)); else dt.jadwal.forEach(function (j) { if (j.id === id) Object.assign(j, o, { mapel: mp }); }); }); pesan(baruX ? 'Jadwal ditambahkan' : 'Jadwal diperbarui');
+      e.preventDefault(); galatIsian(f); var k = keg(), jn = k ? f.jenis.value : '', hr = hariPilih(), t = f.tipe.value, o = { mulai: f.mulai.value, selesai: f.selesai.value, tempat: f.tempat.value.trim(), jenis: jn, nama: k ? (KEGIATAN[jn][3] && f.nama.value.trim()) || (jn === 'lain' ? '' : KEGIATAN[jn][0]) : '', mapel: k ? '' : f.id_mapel.value };
+      if (k && !o.nama) return galatIsian(f, 'nama', 'Isi nama kegiatannya'); if (!k && !f.kelas.value) return galatIsian(f, 'kelas', 'Pilih kelas'); if (!k && !o.mapel) return galatIsian(f, 'id_mapel', 'Pilih mapel');
+      if (!hr.length) return galatIsian(f, 'hari', 'Pilih minimal satu hari'); if (!o.mulai) return galatIsian(f, 'mulai', 'Isi jam mulai'); if (o.selesai && o.selesai <= o.mulai) return galatIsian(f, 'selesai', 'Harus setelah jam mulai');
+      function satu(id, h, tp, b) { var q = Object.assign({ id: id, hari: h, tipe: h === 1 ? tp : '' }, o); if (b) q.baru = true; return q; }
+      var kirim = baruX ? hr.map(function (h) { return satu(uuid(), h, t, true); }) : [satu(x.id, hr[0], t)].concat(ikut().map(function (j) { return satu(j.id, j.hari, j.tipe); }));
+      if (!k) _isianJadwal = { kelas: f.kelas.value, mapel: o.mapel, tempat: o.tempat }; if (hr.indexOf(_jadwal.hari || hariIni()) < 0) _jadwal.hari = hr[0]; if (hr.indexOf(1) >= 0 && t) _jadwal.tipe = t === p.d.senin ? '' : t;
+      d.tutup(); kirimJadwal(kirim, [], (kirim.length > 1 ? kirim.length + ' jadwal ' : 'Jadwal ') + (baruX ? 'ditambahkan' : 'diperbarui'));
     });
   });
 }
@@ -248,7 +308,7 @@ var WARNA = [['biru', 'Biru'], ['merah', 'Merah'], ['oranye', 'Oranye']], IKON_M
 function formButir(t, x) {
   var baruX = !x; x = x || { aktif: true, warna: 'biru', ikon: 'buku', jenjang: (Guru.peta.kelas[P.kelas] || {}).jenjang || 'SMP' };
   function radio(nama, d, pilih, isi) { return d.map(function (o) { return '<label><input type="radio" name="' + nama + '" value="' + o[0] + '"' + (o[0] === pilih ? ' checked' : '') + '>' + isi(o) + '</label>'; }).join(''); }
-  dialog('<h2>' + (baruX ? 'Tambah ' : 'Edit ') + t + '</h2><form novalidate><label class="isian"><span>' + (t === 'bab' ? 'Judul bab' : 'Nama ' + t) + '</span><input name="nama" maxlength="' + { kelas: 40, mapel: 60, bab: 100 }[t] + '" autocomplete="off" value="' + esc(x[ISIAN[t]] || '') + '" placeholder="' + { kelas: 'Misalnya Kelas 7', mapel: 'Misalnya Matematika', bab: 'Misalnya Eksponen dan Logaritma' }[t] + '"><span class="galat-isian" role="alert"></span></label>' +
+  dialog('<h2>' + (baruX ? 'Tambah ' : 'Edit ') + t + '</h2><form novalidate><label class="isian"><span>' + (t === 'bab' ? 'Judul bab' : 'Nama ' + t) + '</span><input name="nama" maxlength="' + { kelas: 40, mapel: 60, bab: 100 }[t] + '" autocomplete="off" value="' + esc(x[ISIAN[t]] || '') + '" placeholder="' + { kelas: 'Misalnya Kelas 7', mapel: 'Misalnya Matematika', bab: 'Misalnya Eksponen' }[t] + '"><span class="galat-isian" role="alert"></span></label>' +
     (t === 'kelas' ? '<fieldset class="pilihan"><legend>Jenjang</legend>' + radio('jenjang', [['SMP', 'SMP'], ['SMA/SMK', 'SMA/SMK']], x.jenjang, function (o) { return o[1]; }) + '</fieldset>' : '') +
     (t === 'mapel' ? '<fieldset class="pilihan"><legend>Warna</legend>' + radio('warna', WARNA, x.warna, function (o) { return '<span class="bulat w-' + o[0] + '"></span>' + o[1]; }) + '</fieldset><fieldset class="pilihan"><legend>Ikon</legend>' + radio('ikon', IKON_MAPEL, x.ikon, function (o) { return ikon(o[0]) + '<span class="sr">' + o[1] + '</span>'; }) + '</fieldset>' : '') +
     '<div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama">Simpan</button></div></form>', function (d) {
@@ -298,8 +358,8 @@ function editor(jenis, idAsal) {
   h.mode = 'editor'; h.judul = m ? 'Edit ' + m.judul : J.baru; h.segarkan = function () { };       // data latar tidak boleh mengganggu yang sedang mengetik
   h.html = '<form class="ed" novalidate><div class="ed-atas"><a class="ikon-tbl" href="' + J.daftar + '" aria-label="Kembali ke daftar ' + jenis + '">' + ikon('mundur') + '</a><span id="eStatus"></span><span class="ed-cadangan" id="eCad" aria-live="polite"></span><button type="button" class="tbl" data-aksi="eSimpan" data-s="draft" id="eDraft"></button><button type="button" class="tbl utama" data-aksi="eSimpan" data-s="publish" id="eTerbit"></button></div>' +
     (cad ? '<div class="pulih" id="ePulih"><span>Ada tulisan yang belum tersimpan dari ' + tgl(new Date(cad.t).toISOString()) + ' pukul ' + jam(cad.t) + '.</span><button type="button" class="tbl" data-aksi="eBuang">Buang</button><button type="button" class="tbl utama" data-aksi="ePulih">Pulihkan</button></div>' : '') +
-    '<div class="kartu ed-isian"><div class="ed-judul"><input name="judul" maxlength="120" placeholder="Judul ' + jenis + '" aria-label="Judul ' + jenis + '" autocomplete="off"><output></output><span class="galat-isian" role="alert"></span></div><div class="ed-pilih' + (tugas ? ' ed-tugas' : '') + '"><select name="kelas" aria-label="Kelas"></select>' + (tugas ? '<label class="isian"><select name="mapel" aria-label="Mapel"></select><span class="galat-isian" role="alert"></span></label><div class="ed-tenggat"><span>' + ikon('jadwal') + 'Tenggat</span><input type="date" name="tgl" aria-label="Tanggal tenggat, kosongkan bila tidak ada"><input type="time" name="jam" aria-label="Jam tenggat"></div>'
-      : '<select name="mapel" aria-label="Mapel"></select><label class="isian"><select name="id_bab" aria-label="Bab"></select><span class="galat-isian" role="alert"></span></label><input name="ringkasan" maxlength="200" placeholder="Ringkasan satu kalimat" aria-label="Ringkasan" autocomplete="off">') + '</div></div>' +
+    '<div class="kartu ed-isian"><div class="ed-judul"><textarea name="judul" class="tumbuh" rows="1" maxlength="120" placeholder="Judul ' + jenis + '" aria-label="Judul ' + jenis + '" enterkeyhint="next"></textarea><output></output><span class="galat-isian" role="alert"></span></div><div class="ed-pilih' + (tugas ? ' ed-tugas' : '') + '"><select name="kelas" aria-label="Kelas"></select>' + (tugas ? '<label class="isian"><select name="mapel" aria-label="Mapel"></select><span class="galat-isian" role="alert"></span></label><div class="ed-tenggat"><span>' + ikon('jadwal') + 'Tenggat</span><input type="date" name="tgl" aria-label="Tanggal tenggat, kosongkan bila tidak ada"><input type="time" name="jam" aria-label="Jam tenggat"></div>'
+      : '<select name="mapel" aria-label="Mapel"></select><label class="isian"><select name="id_bab" aria-label="Bab"></select><span class="galat-isian" role="alert"></span></label><textarea name="ringkasan" class="tumbuh" rows="1" maxlength="200" placeholder="Ringkasan satu kalimat" aria-label="Ringkasan" enterkeyhint="next"></textarea>') + '</div></div>' +
     '<div class="ed-tab" role="tablist"><button type="button" role="tab" data-aksi="eTab" data-t="tulis" aria-selected="true">Tulis</button><button type="button" role="tab" data-aksi="eTab" data-t="lihat" aria-selected="false">Pratinjau</button></div>' +
     '<div class="ed-dua" data-tab="tulis"><section class="kartu ed-panel ed-tulis"><div class="ed-alat" role="toolbar" aria-label="Format">' + ALAT.map(function (a) { return a ? '<button type="button" data-aksi="eAlat" data-a="' + a[0] + '" title="' + a[1] + '" aria-label="' + a[1] + '">' + ikon(a[2]) + '<span>' + a[1] + '</span></button>' : '<i></i>'; }).join('') + '</div><textarea name="isi" aria-label="Isi ' + jenis + '" spellcheck="false" placeholder="' + (tugas ? 'Tulis soal atau petunjuk tugas di sini. Tautan Google Form atau Drive untuk mengumpulkan bisa ditempel langsung.' : 'Tulis materi di sini. Gunakan tombol di atas untuk rumus, tabel, kode, dan gambar.') + '"></textarea><span class="galat-isian" role="alert" style="padding:0 16px"></span></section>' +
     '<section class="kartu ed-panel ed-lihat"><div class="ed-lihat-atas"><span>' + ikon('mata') + 'Pratinjau siswa</span><span class="lencana" id="eJalur" hidden></span></div><div class="ed-lihat-isi"><h1></h1>' + (tugas ? '<div id="eTenggat"></div>' : '') + '<div id="ePratinjau"></div></div></section></div></form>';
@@ -317,7 +377,10 @@ function editor(jenis, idAsal) {
     E.tenggat = function () { return f.tgl.value ? f.tgl.value + 'T' + (f.jam.value || '23:59') : ''; };
     E.salinan = function () { var o = { id: E.id, judul: f.judul.value, isi: f.isi.value, t: Date.now() }; if (tugas) { o.kelas = f.kelas.value; o.mapel = f.mapel.value; o.tenggat = E.tenggat(); } else { o.ringkasan = f.ringkasan.value; o.bab = f.id_bab.value === '+' ? '' : f.id_bab.value; } return o; };
     E.tombol = function () { var t = E.status === 'publish'; $('#eStatus').innerHTML = lencanaStatus(E.status); $('#eDraft').innerHTML = t ? '<span>Tarik<span class="teks-panjang"> ke draft</span></span>' : '<span>Simpan<span class="teks-panjang"> draft</span></span>'; $('#eTerbit').textContent = t ? 'Perbarui' : 'Terbitkan'; };
-    function hitung() { $('.ed-judul output').textContent = f.judul.value.length + '/120'; $('.ed-lihat-isi h1').textContent = f.judul.value || 'Judul ' + jenis; if (tugas) $('#eTenggat').innerHTML = kotakTenggat(E.tenggat()); }
+    /* Judul dan ringkasan bertambah tinggi mengikuti isinya, jadi kalimat panjang tetap terbaca utuh di HP. */
+    function tumbuh() { if (f.isConnected) $$('.tumbuh', f).forEach(function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }); }
+    E.lebar = tumbuh; addEventListener('resize', tumbuh); if (document.fonts) document.fonts.ready.then(tumbuh);
+    function hitung() { tumbuh(); $('.ed-judul output').textContent = f.judul.value.length > 90 ? f.judul.value.length + '/120' : ''; $('.ed-lihat-isi h1').textContent = f.judul.value || 'Judul ' + jenis; if (tugas) $('#eTenggat').innerHTML = kotakTenggat(E.tenggat()); }
     function lihat() {
       hitung(); var t = f.isi.value, w = $('#ePratinjau'); if (!w) return;
       if (!Md.siap(t)) return void Md.muat(t).then(function () { if (f.isConnected) lihat(); }).catch(function (e) { w.textContent = e.message; });
@@ -326,15 +389,16 @@ function editor(jenis, idAsal) {
     E.lihat = lihat; var lihatNanti = tunda(lihat, 140);
     E.cadang = tunda(function () { if (!E.kotor) return; var ok = LS.set(E.kunciCad, E.salinan()); $('#eCad').textContent = ok ? 'Cadangan tersimpan di perangkat ini ' + jam(Date.now()) : 'Cadangan tidak aktif. Simpan draft secara berkala.'; }, 700);
     E.ubah = function () { E.kotor = true; var pl = $('#ePulih'); if (pl) pl.remove(); lihatNanti(); E.cadang(); };
-    f.addEventListener('input', function (e) { if (/^(judul|ringkasan|isi)$/.test(e.target.name)) { if (e.target.name === 'judul') hitung(); E.ubah(); } });
+    f.addEventListener('input', function (e) { if (/^(judul|ringkasan|isi)$/.test(e.target.name)) { if (e.target.name !== 'isi') { if (/\n/.test(e.target.value)) e.target.value = e.target.value.replace(/\s*\n\s*/g, ' '); hitung(); } E.ubah(); } });
     f.addEventListener('change', function (e) {
       var n = e.target.name; if (n === 'kelas') E.pilihan('', f.kelas.value); else if (n === 'mapel') { E.pilihan('', f.kelas.value, f.mapel.value); if (tugas) galatIsian(f); } else if (n === 'tgl' || n === 'jam') hitung(); else if (n === 'id_bab') { if (f.id_bab.value === '+') return babBaru(); galatIsian(f); } else return; E.ubah();
     });
     function babBaru() {
-      var mp = f.mapel.value; dialog('<h2>Bab baru</h2><form novalidate><label class="isian"><span>Judul bab</span><input name="nama" maxlength="100" autocomplete="off" placeholder="Misalnya Eksponen dan Logaritma"><span class="galat-isian" role="alert"></span></label><div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama">Tambah</button></div></form>', function (d) {
+      var mp = f.mapel.value; dialog('<h2>Bab baru</h2><form novalidate><label class="isian"><span>Judul bab</span><input name="nama" maxlength="100" autocomplete="off" placeholder="Misalnya Eksponen"><span class="galat-isian" role="alert"></span></label><div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama">Tambah</button></div></form>', function (d) {
         var g = $('form', d); g.nama.focus(); g.addEventListener('submit', function (e) { e.preventDefault(); var nm = g.nama.value.trim(); if (!nm) return galatIsian(g, 'nama', 'Judul wajib diisi'); d.tutup(nm); });
       }).then(function (nm) { if (!nm) return E.pilihan('', f.kelas.value, mp); var idB = uuid(); Guru.langsung('bab.simpan', { id: idB, baru: true, id_mapel: mp, judul: nm }, function (d) { d.bab.push({ id: idB, mapel: mp, judul: nm, urutan: saudara('bab', mp).length + 1 }); }); p = Guru.peta; E.pilihan(idB); E.ubah(); });
     }
+    $$('.tumbuh', f).forEach(function (t) { t.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); (t.name === 'judul' ? f.kelas : f.isi).focus(); } }); });
     f.isi.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); Alat.tebal(); }
     });
@@ -342,7 +406,7 @@ function editor(jenis, idAsal) {
     f.isi.addEventListener('paste', function (e) { var g = Array.prototype.filter.call((e.clipboardData || {}).files || [], function (x) { return /^image\//.test(x.type); })[0]; if (g) { e.preventDefault(); Alat.gambar(g); } });
     E.isi(kini); if (!m) f.judul.focus();
   };
-  h.tutup = function () { if (E && E.cadang) { E.cadang.batal(); if (E.kotor && E.f) LS.set(E.kunciCad, E.salinan()); } };
+  h.tutup = function () { if (E && E.lebar) removeEventListener('resize', E.lebar); if (E && E.cadang) { E.cadang.batal(); if (E.kotor && E.f) LS.set(E.kunciCad, E.salinan()); } };
   return h;
 }
 Aksi.ePulih = function () { var c = E.cad; if (E.kunciCad === JENIS[E.jenis].cad && c.id) E.id = c.id; $('#ePulih').remove(); E.isi(c); E.kotor = true; pesan('Tulisan dipulihkan. Simpan agar tidak hilang.', 'info'); };
@@ -396,7 +460,7 @@ var Alat = {
     }).then(function (r) { if (r) sisip(r.blok ? '$$' : '$', r.blok ? '$$\n' : '$', r.v, r.blok, 1); });
   },
   gambar: function (berkas) {
-    dialog('<h2>Gambar</h2><form novalidate><label class="jatuh"><input type="file" accept="image/*"><span class="pratinjau">' + ikon('unggah') + '</span><span class="nama">Seret gambar ke sini atau pilih berkas</span><small>Gambar dikecilkan otomatis sebelum diunggah</small></label><label class="isian"><span>Keterangan gambar</span><input name="ket" maxlength="150" autocomplete="off" placeholder="Misalnya grafik fungsi kuadrat"></label><div class="bar-maju" hidden><i></i></div><div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama" disabled>Unggah</button></div></form>', function (d) {
+    dialog('<h2>Gambar</h2><form novalidate><label class="jatuh"><input type="file" accept="image/*"><span class="pratinjau">' + ikon('unggah') + '</span><span class="nama">Seret gambar ke sini atau pilih berkas</span><small>Gambar dikecilkan otomatis sebelum diunggah</small></label><label class="isian"><span>Keterangan gambar</span><input name="ket" maxlength="150" autocomplete="off" placeholder="Misalnya grafik fungsi"></label><div class="bar-maju" hidden><i></i></div><div class="dialog-aksi"><button type="button" class="tbl" data-tutup>Batal</button><button type="submit" class="tbl utama" disabled>Unggah</button></div></form>', function (d) {
       var f = $('form', d), j = $('.jatuh', d), kecil = null, kirimB = $('[type=submit]', f);
       function pilih(g) { if (!g) return; kirimB.disabled = true; $('.nama', d).textContent = 'Mengecilkan…'; kecilkan(g).then(function (k) { kecil = k; $('.pratinjau', d).innerHTML = '<img alt="" src="' + k.url + '">'; $('.nama', d).textContent = k.l + ' × ' + k.t + ' piksel, ' + Math.max(1, Math.round(k.blob.size / 1024)) + ' KB'; kirimB.disabled = false; f.ket.focus(); }, function () { $('.nama', d).textContent = 'Berkas ini bukan gambar yang bisa dibaca.'; }); }
       $('input[type=file]', d).addEventListener('change', function () { pilih(this.files[0]); }); if (berkas && berkas.type) pilih(berkas);

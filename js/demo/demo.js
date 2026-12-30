@@ -2,10 +2,10 @@
    Dimuat hanya bila GAS_URL di js/config.js masih kosong. */
 'use strict';
 var Contoh = (function () {
-  var KUNCI = { Kelas: 'id_kelas', Mapel: 'id_mapel', Bab: 'id_bab', Materi: 'id_materi', Tugas: 'id_tugas', Jadwal: 'id_jadwal' }, T, isi, KP = 'st_contoh_2';
+  var KUNCI = { Kelas: 'id_kelas', Mapel: 'id_mapel', Bab: 'id_bab', Materi: 'id_materi', Tugas: 'id_tugas', Jadwal: 'id_jadwal', Setelan: 'kunci' }, T, isi, KP = 'st_contoh_3';
   function hari(n) { return new Date(Date.now() - n * 864e5).toISOString(); }
   function tanam() {
-    T = { Kelas: [], Mapel: [], Bab: [], Materi: [], Tugas: [], Jadwal: [] }; isi = {}; var n = 0; function id(h) { return h + '-' + (++n); }
+    T = { Kelas: [], Mapel: [], Bab: [], Materi: [], Tugas: [], Jadwal: [], Setelan: [] }; isi = {}; var n = 0; function id(h) { return h + '-' + (++n); }
     var MAPEL = { Matematika: ['biru', 'hitung'], Coding: ['merah', 'kode'], Informatika: ['merah', 'monitor'], IPAS: ['oranye', 'labu'] };
     CONTOH_KELAS.forEach(function (k, i) {
       var ik = id('kelas'); T.Kelas.push({ id_kelas: ik, nama: 'Kelas ' + k[0], jenjang: k[1], urutan: i + 1, aktif: true });
@@ -16,7 +16,7 @@ var Contoh = (function () {
     });
     function mapel(k, m) { var a = T.Kelas.filter(function (x) { return x.nama === 'Kelas ' + k; })[0]; return T.Mapel.filter(function (x) { return x.id_kelas === a.id_kelas && x.nama === m; })[0].id_mapel; }
     CONTOH_TUGAS.forEach(function (t) { var i = id('tugas'), d = t[3] === null ? '' : tanggal(t[3]) + 'T' + (t[4] || '23:59'); T.Tugas.push({ id_tugas: i, id_mapel: mapel(t[0], t[1]), judul: t[2], tenggat: d, status: t[7] || 'publish', diperbarui: hari(t[5]) }); isi[i] = t[6]; });
-    CONTOH_JADWAL.forEach(function (j) { T.Jadwal.push({ id_jadwal: id('jadwal'), hari: j[0], mulai: j[1], selesai: j[2], id_mapel: mapel(j[3], j[4]), tempat: j[5] }); });
+    CONTOH_JADWAL.forEach(function (j) { T.Jadwal.push({ id_jadwal: id('jadwal'), hari: j[0], mulai: j[1], selesai: j[2], id_mapel: j[4] ? mapel(j[3], j[4]) : '', tempat: j[5], jenis: j[4] ? '' : j[3], nama: j[7] || '', tipe: j[6] || '' }); });
   }
   function tanggal(n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   var s = LS.get(KP); if (s && s.T) { T = s.T; isi = s.isi; } else tanam();
@@ -77,10 +77,12 @@ Coba dengan nilai 95, 80, dan 60. Kumpulkan kodenya, bukan tangkapan layar.
 `],
   ['7', 'Coding', 'Algoritma Membuat Teh', 6, '', 3, 'Tulis langkah membuat segelas teh manis. Bayangkan yang membacanya robot, jadi tidak boleh ada langkah yang terlewat.']
 ];
-/* [hari 1=Senin, mulai, selesai, kelas, mapel, tempat] */
+/* [hari 1=Senin, mulai, selesai, kelas, mapel, tempat, tipe Senin] atau [hari, mulai, selesai, jenis kegiatan, '', tempat, tipe Senin, nama] */
 var CONTOH_JADWAL = [
-  [1, '07:00', '08:30', '7', 'Matematika', 'SMP, Ruang 7A'], [1, '10:15', '11:45', '10', 'Matematika', 'SMK, Ruang X-2'], [2, '09:00', '10:30', '10', 'Informatika', 'SMK, Lab Komputer'], [2, '13:00', '14:00', '7', 'Coding', 'SMP, Lab Komputer'],
-  [3, '07:00', '08:30', '10', 'IPAS', 'SMK, Ruang X-2'], [4, '07:45', '09:15', '7', 'Matematika', 'SMP, Ruang 7A'], [4, '10:15', '', '12', 'Matematika', 'SMK, Ruang XII-1'], [5, '08:00', '09:30', '11', 'Matematika', 'SMK, Ruang XI-1']
+  [1, '07:00', '07:45', 'upacara', '', 'Lapangan', 'upacara'], [1, '07:45', '09:15', '7', 'Matematika', 'SMP, Ruang 7A', 'upacara'], [1, '09:15', '09:30', 'istirahat', '', '', 'upacara'], [1, '09:30', '11:00', '10', 'Matematika', 'SMK, Ruang X-2', 'upacara'],
+  [1, '07:00', '08:30', '7', 'Matematika', 'SMP, Ruang 7A', 'biasa'], [1, '08:30', '08:45', 'istirahat', '', '', 'biasa'], [1, '08:45', '10:15', '10', 'Matematika', 'SMK, Ruang X-2', 'biasa'],
+  [2, '09:00', '10:30', '10', 'Informatika', 'SMK, Lab Komputer'], [2, '10:30', '10:45', 'istirahat', '', ''], [2, '13:00', '14:00', '7', 'Coding', 'SMP, Lab Komputer'], [3, '07:00', '08:30', '10', 'IPAS', 'SMK, Ruang X-2'], [3, '10:30', '10:45', 'istirahat', '', ''], [3, '14:00', '15:30', 'rapat', '', 'Ruang guru', '', 'Rapat guru'],
+  [4, '07:45', '09:15', '7', 'Matematika', 'SMP, Ruang 7A'], [4, '10:15', '', '12', 'Matematika', 'SMK, Ruang XII-1'], [4, '10:30', '10:45', 'istirahat', '', ''], [5, '08:00', '09:30', '11', 'Matematika', 'SMK, Ruang XI-1'], [5, '15:00', '16:30', 'ekskul', '', 'Lapangan', '', 'Pramuka']
 ];
 /* [judul, ringkasan, umur hari, isi, status] */
 var CONTOH_KELAS = [

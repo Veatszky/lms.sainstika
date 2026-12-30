@@ -47,23 +47,49 @@ function daftarTugas(ts, p, tanpaMapel) {
   return (aktif.length ? '<div class="tumpuk">' + aktif.map(function (t) { return barisTugas(t, p, tanpaMapel); }).join('') + '</div>' : '<p class="kartu pad hampa-baris">' + ikon('cekbulat') + 'Tidak ada tugas yang sedang berjalan.</p>') +
     (usai.length ? '<h2 class="judul-bagian">Sudah lewat tenggat</h2><div class="tumpuk">' + usai.slice(0, 30).map(function (t) { return barisTugas(t, p, tanpaMapel); }).join('') + '</div>' : '');
 }
-/* Pelajaran yang sedang atau akan berlangsung paling dekat, dihitung dari jam perangkat. */
-function jadwalTerdekat(js) {
-  var h = hariIni(), d = new Date(), kini = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), best = null;
+/* ───────────── Jadwal: dipakai halaman siswa dan halaman guru ───────────── */
+/* Kegiatan di luar mengajar: [nama bawaan, warna, ikon, contoh nama] */
+var KEGIATAN = { istirahat: ['Istirahat', 'abu', 'kopi', ''], ekskul: ['Ekskul', 'hijau', 'piala', 'Misalnya Pramuka'], upacara: ['Upacara', 'hijau', 'bendera', ''], rapat: ['Rapat', 'hijau', 'orang', 'Misalnya Rapat wali kelas'], lain: ['Lainnya', 'hijau', 'bintang', 'Misalnya Piket'] };
+var TIPE_SENIN = { upacara: 'Ada upacara', biasa: 'Tanpa upacara' };
+var _jadwal = { kelas: '', hari: 0, tipe: '' };              // hari yang dibuka di HP, dan tipe Senin yang sedang dilihat
+function berlaku(j, tipe) { return j.hari !== 1 || !j.tipe || j.tipe === tipe; }
+function infoJadwal(j, p) {
+  if (j.jenis) { var g = KEGIATAN[j.jenis] || KEGIATAN.lain; return { nama: j.nama || g[0], ket: j.nama && j.nama !== g[0] && j.jenis !== 'lain' ? g[0] : '', warna: g[1], ikon: g[2], lengkap: j.nama || g[0] }; }
+  var m = p.mapel[j.mapel], k = p.kelas[m.kelas]; return { nama: m.nama, ket: namaKelas(k), warna: m.warna, ikon: m.ikon, lengkap: m.nama + ', ' + k.nama };
+}
+function namaKelas(k) { return k.nama + (k.nama.toLowerCase().indexOf(k.jenjang.toLowerCase()) >= 0 ? '' : ' · ' + k.jenjang); }
+/* Yang sedang atau akan berlangsung paling dekat, dihitung dari jam perangkat. Istirahat tidak dihitung sebagai "berikutnya". */
+function jadwalTerdekat(js, p) {
+  var h = hariIni(), d = new Date(), jam = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), kini = null, best = null, n;
   js.forEach(function (j) {
-    if (j.hari === h && j.mulai <= kini && j.selesai > kini) { best = { j: j, jarak: -1 }; return; }
-    var n = (j.hari - h + 7) % 7; if (!n && j.mulai <= kini) n = 7;
+    if (!berlaku(j, p.d.senin)) return;
+    if (j.hari === h && j.mulai <= jam && j.selesai > jam) { if (!kini || kini.jenis === 'istirahat') kini = j; return; }
+    if (j.jenis === 'istirahat') return; n = (j.hari - h + 7) % 7; if (!n && j.mulai <= jam) n = 7;
     if (!best || n < best.jarak || (n === best.jarak && j.mulai < best.j.mulai)) best = { j: j, jarak: n };
   });
-  if (!best) return null; var n = best.jarak;
-  return { j: best.j, sedang: n < 0, kapan: n < 0 ? 'Sampai ' + titik(best.j.selesai) : (n === 0 ? 'Hari ini' : n === 1 ? 'Besok' : NAMA_HARI[best.j.hari]) + ' ' + titik(best.j.mulai) };
+  if (kini) return { j: kini, sedang: true, label: kini.jenis ? 'Sedang berlangsung' : 'Sedang mengajar', kapan: 'Sampai ' + titik(kini.selesai) };
+  if (!best) return null; n = best.jarak;
+  return { j: best.j, sedang: false, label: 'Berikutnya', kapan: (n === 0 ? 'Hari ini' : n === 1 ? 'Besok' : NAMA_HARI[best.j.hari]) + ' ' + titik(best.j.mulai) };
+}
+/* Papan seminggu. Laptop: satu kolom per hari. HP: satu hari per layar, dipilih lewat tab hari. */
+function papanJadwal(js, p, guru) {
+  var ini = hariIni(), aktif = p.d.senin, tipe = _jadwal.tipe || aktif, dua = guru || p.semuaJadwal.some(function (j) { return j.hari === 1 && j.tipe; });
+  if (!dua) tipe = aktif; js = js.filter(function (j) { return berlaku(j, tipe); });
+  var hari = [1, 2, 3, 4, 5, 6, 7].filter(function (n) { return n < 7 || js.some(function (j) { return j.hari === 7; }); }), buka = _jadwal.hari || ini; if (hari.indexOf(buka) < 0) buka = 1;
+  function isi(n) { return js.filter(function (j) { return j.hari === n; }); }
+  function kartu(j) {
+    var i = infoJadwal(j, p), h = '<span class="jd-jam">' + rentang(j) + '</span><strong>' + (j.jenis ? ikon(i.ikon) : '') + esc(i.nama) + '</strong>' + (i.ket ? '<small>' + esc(i.ket) + '</small>' : '') + (j.tempat ? '<small class="jd-tempat">' + ikon('tempat') + '<span>' + esc(j.tempat) + '</span></small>' : '') + (guru && j.hari === 1 && !j.tipe ? '<small>Di kedua tipe Senin</small>' : ''), c = 'jd w-' + i.warna + (j.jenis ? ' keg' : '');
+    return guru ? '<li><button type="button" class="' + c + '" data-aksi="editJadwal" data-id="' + j.id + '" data-k="j-' + j.id + '">' + h + '</button></li>' : '<li class="' + c + '">' + h + '</li>';
+  }
+  return '<div class="hari-tab" role="group" aria-label="Pilih hari">' + hari.map(function (n) { return '<button type="button" data-aksi="pilihHari" data-id="' + n + '" data-k="ht-' + n + '" aria-pressed="' + (n === buka) + '" class="' + (n === ini ? 'ini ' : '') + (isi(n).length ? 'ada' : '') + '"><span aria-hidden="true">' + NAMA_HARI[n].slice(0, 3) + '</span><span class="sr">' + NAMA_HARI[n] + (n === ini ? ', hari ini' : '') + '</span></button>'; }).join('') + '</div>' +
+    (dua ? '<div class="kartu bar-senin' + (buka === 1 ? '' : ' bukan-senin') + '"><b>Senin</b><div class="ruas" role="group" aria-label="Tipe hari Senin">' + Object.keys(TIPE_SENIN).map(function (t) { return '<button type="button" data-aksi="tipeSenin" data-id="' + t + '" data-k="ts-' + t + '" aria-pressed="' + (t === tipe) + '">' + TIPE_SENIN[t] + '</button>'; }).join('') + '</div>' +
+    (tipe === aktif ? '<span class="lencana l-publish">' + ikon('cek') + 'Berlaku sekarang</span>' : guru ? '<button type="button" class="tbl" data-aksi="pakaiSenin" data-id="' + tipe + '">Pakai tipe ini</button>' : '<span class="lencana l-draft">Sedang tidak dipakai</span>') + '</div>' : '') +
+    '<div class="minggu' + (guru ? ' penuh' : '') + '">' + hari.map(function (n) {
+      var d = isi(n); return '<section class="kartu hari' + (n === ini ? ' ini' : '') + (n === buka ? ' buka' : '') + (d.length || guru ? '' : ' hampa') + '" data-hari="' + n + '" aria-label="' + NAMA_HARI[n] + '"><h2>' + NAMA_HARI[n] + (n === ini ? '<span class="lencana">Hari ini</span>' : '') + '</h2>' + (n === 1 && dua ? '<p class="tipe-hari">' + TIPE_SENIN[tipe] + '</p>' : '') +
+        (d.length ? '<ol>' + d.map(kartu).join('') + '</ol>' : '<p class="kosong-hari">Belum ada jadwal.</p>') + (guru ? tombolHari(n, tipe) : '') + '</section>';
+    }).join('') + '</div>';
 }
 function kotakTenggat(t) { return '<div class="kotak-tenggat' + (lewat(t) ? ' usai' : '') + '">' + ikon('jadwal') + '<span>' + (t ? '<small>' + (lewat(t) ? 'Tenggat sudah lewat' : 'Dikumpulkan paling lambat') + '</small><b>' + tenggatPanjang(t) + '</b>' : '<small>Tenggat</small><b>Tidak ditentukan</b>') + '</span>' + (t && !lewat(t) ? lencanaTenggat(t) : '') + '</div>'; }
-function namaKelas(k) { return k.nama + (k.nama.toLowerCase().indexOf(k.jenjang.toLowerCase()) >= 0 ? '' : ' · ' + k.jenjang); }
-function isiJadwal(j, p) {
-  var m = p.mapel[j.mapel], k = p.kelas[m.kelas];
-  return '<span class="jd-jam">' + rentang(j) + '</span><strong>' + esc(m.nama) + '</strong><small>' + esc(namaKelas(k)) + '</small>' + (j.tempat ? '<small class="jd-tempat">' + ikon('tempat') + esc(j.tempat) + '</small>' : '');
-}
 
 /* ───────────── Beranda ───────────── */
 var LUKIS = '<svg class="lukis-buku" viewBox="0 0 240 120" aria-hidden="true"><rect x="8" y="88" width="84" height="16" rx="4" fill="var(--biru)"/><rect x="14" y="70" width="74" height="16" rx="4" fill="var(--merah)"/><rect x="10" y="52" width="80" height="16" rx="4" fill="var(--oranye)"/><path d="M20 60h34M24 78h26M18 96h30" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><rect x="112" y="34" width="100" height="64" rx="8" fill="var(--biru)"/><rect x="119" y="41" width="86" height="50" rx="4" fill="var(--kartu)"/><path d="M128 54h34M128 66h50M128 78h26" stroke="var(--biru)" stroke-width="4" stroke-linecap="round" opacity=".55"/><path d="M100 98h124l-7 8H107z" fill="var(--biru)"/><path d="M190 20h18M194 20v20l-19 36a6 6 0 0 0 5 9h38a6 6 0 0 0 5-9l-19-36V20" fill="var(--kartu)" stroke="var(--oranye)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M184 66h30l8 16h-46z" fill="var(--oranye)"/><circle cx="196" cy="74" r="3" fill="#fff"/><circle cx="206" cy="70" r="2" fill="#fff"/></svg>';
@@ -73,9 +99,9 @@ Halaman.beranda = function () {
   p.semuaKelas.forEach(function (k) { (grup[k.jenjang] = grup[k.jenjang] || []).push(k); });
   /* Dua jalan pintas: tugas kelas sendiri dan pelajaran guru berikutnya. */
   function pintas() {
-    var ts = pilih ? p.tugasKelas(pilih).filter(function (t) { return !lewat(t.tenggat); }) : [], jt = jadwalTerdekat(p.semuaJadwal), a = [];
+    var ts = pilih ? p.tugasKelas(pilih).filter(function (t) { return !lewat(t.tenggat); }) : [], jt = jadwalTerdekat(p.semuaJadwal, p), a = [];
     if (pilih) a.push('<a class="kartu pintas" href="#/tugas"><span class="kotak-ikon w-merah">' + ikon('tugas') + '</span><span class="tk"><small>Tugas ' + esc(p.kelas[pilih].nama) + '</small><strong>' + (ts.length ? esc(ts[0].judul) : 'Belum ada tugas') + '</strong>' + (ts.length ? lencanaTenggat(ts[0].tenggat) + (ts.length > 1 ? '<small class="lagi">+' + (ts.length - 1) + ' lagi</small>' : '') : '') + '</span>' + ikon('kanan', 'ujung') + '</a>');
-    if (jt) { var m = p.mapel[jt.j.mapel]; a.push('<a class="kartu pintas" href="#/jadwal"><span class="kotak-ikon w-' + m.warna + '">' + ikon('jadwal') + '</span><span class="tk"><small>' + (jt.sedang ? 'Guru sedang mengajar' : 'Jadwal guru berikutnya') + '</small><strong>' + esc(m.nama + ', ' + p.kelas[m.kelas].nama) + '</strong><span class="lencana ' + (jt.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + jt.kapan + '</span></span>' + ikon('kanan', 'ujung') + '</a>'); }
+    if (jt) { var i = infoJadwal(jt.j, p); a.push('<a class="kartu pintas" href="#/jadwal"><span class="kotak-ikon w-' + i.warna + '">' + ikon('jadwal') + '</span><span class="tk"><small>' + (!jt.sedang ? 'Jadwal guru berikutnya' : jt.j.jenis ? 'Kegiatan guru sekarang' : 'Guru sedang mengajar') + '</small><strong>' + esc(i.lengkap) + '</strong><span class="lencana ' + (jt.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + jt.kapan + '</span></span>' + ikon('kanan', 'ujung') + '</a>'); }
     return a.length ? '<div class="grid2 pintasan">' + a.join('') + '</div>' : '';
   }
   h.html = '<section class="sambut"><div><h1>Mau belajar apa hari ini?</h1><p>Pilih kelasmu, lalu langsung baca. Tanpa akun, tanpa unduhan.</p></div>' + LUKIS + '</section>' +
@@ -223,17 +249,15 @@ Halaman.tugas = function () {
 };
 
 /* ───────────── Jadwal guru ───────────── */
-var _jadwal = { kelas: '' };
 Halaman.jadwal = function () {
   var h = { mode: 'siswa', nav: 'jadwal', judul: 'Jadwal Guru' }, t = tungguPeta('daftar'); if (t) return Object.assign(h, t);
-  var p = Siswa.peta, semua = p.semuaJadwal, ada = {}; semua.forEach(function (j) { ada[p.mapel[j.mapel].kelas] = 1; });
-  var kelas = p.semuaKelas.filter(function (k) { return ada[k.id]; }); if (!ada[_jadwal.kelas]) _jadwal.kelas = '';
-  var js = semua.filter(function (j) { return !_jadwal.kelas || p.mapel[j.mapel].kelas === _jadwal.kelas; }), dekat = jadwalTerdekat(js), ini = hariIni();
-  h.html = '<div class="judul-hal kiri"><h1>Jadwal Guru</h1></div><p class="ket-hal">Berulang setiap minggu.</p>' + (semua.length ? (kelas.length > 1 ? saringan('saringJadwal', kelas, _jadwal.kelas) : '') +
-    (dekat ? '<section class="kartu dekat w-' + p.mapel[dekat.j.mapel].warna + '"><span class="kotak-ikon besar">' + ikon('jadwal') + '</span><div><small>' + (dekat.sedang ? 'Sedang mengajar' : 'Berikutnya') + '</small><b>' + esc(p.mapel[dekat.j.mapel].nama + ', ' + p.kelas[p.mapel[dekat.j.mapel].kelas].nama) + '</b>' + (dekat.j.tempat ? '<small>' + esc(dekat.j.tempat) + '</small>' : '') + '</div><span class="lencana ' + (dekat.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + dekat.kapan + '</span></section>' : '') +
-    '<div class="minggu">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) {
-      var d = js.filter(function (j) { return j.hari === n; }); if (!d.length) return '';
-      return '<section class="kartu hari' + (n === ini ? ' ini' : '') + '"><h2>' + NAMA_HARI[n] + (n === ini ? '<span class="lencana">Hari ini</span>' : '') + '</h2><ol>' + d.map(function (j) { return '<li class="jd w-' + p.mapel[j.mapel].warna + '">' + isiJadwal(j, p) + '</li>'; }).join('') + '</ol></section>';
-    }).join('') + '</div>' : kosong({ ikon: 'jadwal', judul: 'Jadwal belum diisi', isi: 'Jadwal mengajar guru akan muncul di sini.' }));
+  var p = Siswa.peta, semua = p.semuaJadwal, ada = {}; semua.forEach(function (j) { ada[j.jenis ? 'kegiatan' : p.mapel[j.mapel].kelas] = 1; });
+  if (!semua.length) { h.html = '<h1>Jadwal Guru</h1><p class="ket-hal"></p>' + kosong({ ikon: 'jadwal', judul: 'Jadwal belum diisi', isi: 'Jadwal guru akan muncul di sini.' }); return h; }
+  if (!ada[_jadwal.kelas]) _jadwal.kelas = '';
+  var pilihan = p.semuaKelas.filter(function (k) { return ada[k.id]; }).map(function (k) { return [k.id, k.nama]; }); if (ada.kegiatan) pilihan.push(['kegiatan', 'Kegiatan saja']);
+  var js = semua.filter(function (j) { return !_jadwal.kelas || (j.jenis ? 'kegiatan' : p.mapel[j.mapel].kelas) === _jadwal.kelas; }), dekat = jadwalTerdekat(js, p), i = dekat && infoJadwal(dekat.j, p);
+  h.html = '<div class="judul-hal kepala-jadwal"><h1>Jadwal Guru</h1>' + (pilihan.length > 1 ? '<select id="jKelas" aria-label="Tampilkan jadwal">' + [['', 'Semua']].concat(pilihan).map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === _jadwal.kelas ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>' : '') + '</div>' +
+    (dekat ? '<section class="kartu dekat w-' + i.warna + '"><span class="kotak-ikon besar">' + ikon(dekat.j.jenis ? i.ikon : 'jadwal') + '</span><div><small>' + dekat.label + '</small><b>' + esc(i.lengkap) + '</b>' + (dekat.j.tempat ? '<small>' + esc(dekat.j.tempat) + '</small>' : '') + '</div><span class="lencana ' + (dekat.sedang ? 'l-publish' : 'l-biasa') + '">' + ikon('jam') + dekat.kapan + '</span></section>' : '') + papanJadwal(js, p);
+  h.pasang = function (el) { var x = $('#jKelas', el); if (x) x.addEventListener('change', function () { _jadwal.kelas = x.value; Router.tampil(true); }); };
   return h;
 };
