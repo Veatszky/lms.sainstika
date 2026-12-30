@@ -57,13 +57,17 @@ function infoJadwal(j, p) {
   if (j.jenis) { var g = KEGIATAN[j.jenis] || KEGIATAN.lain; return { nama: j.nama || g[0], ket: j.nama && j.nama !== g[0] && j.jenis !== 'lain' ? g[0] : '', warna: g[1], ikon: g[2], lengkap: j.nama || g[0] }; }
   var m = p.mapel[j.mapel], k = p.kelas[m.kelas]; return { nama: m.nama, ket: namaKelas(k), warna: m.warna, ikon: m.ikon, lengkap: m.nama + ', ' + k.nama };
 }
+function jamKini() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function sedangJalan(j, senin) { var t = jamKini(); return j.hari === hariIni() && berlaku(j, senin) && j.mulai <= t && j.selesai > t; }
+/* Berubah tiap kali ada jadwal hari ini yang mulai atau selesai. Dipakai untuk menggambar ulang tepat waktu. */
+function tandaWaktu(p) { var h = hariIni(), t = jamKini(), n = 0; p.semuaJadwal.forEach(function (j) { if (j.hari === h) n += (j.mulai <= t) + (!!j.selesai && j.selesai <= t); }); return h + ':' + n; }
 function namaKelas(k) { return k.nama + (k.nama.toLowerCase().indexOf(k.jenjang.toLowerCase()) >= 0 ? '' : ' · ' + k.jenjang); }
 /* Yang sedang atau akan berlangsung paling dekat, dihitung dari jam perangkat. Istirahat tidak dihitung sebagai "berikutnya". */
 function jadwalTerdekat(js, p) {
-  var h = hariIni(), d = new Date(), jam = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2), kini = null, best = null, n;
+  var h = hariIni(), jam = jamKini(), kini = null, best = null, n;
   js.forEach(function (j) {
     if (!berlaku(j, p.d.senin)) return;
-    if (j.hari === h && j.mulai <= jam && j.selesai > jam) { if (!kini || kini.jenis === 'istirahat') kini = j; return; }
+    if (sedangJalan(j, p.d.senin)) { if (!kini || kini.jenis === 'istirahat') kini = j; return; }
     if (j.jenis === 'istirahat') return; n = (j.hari - h + 7) % 7; if (!n && j.mulai <= jam) n = 7;
     if (!best || n < best.jarak || (n === best.jarak && j.mulai < best.j.mulai)) best = { j: j, jarak: n };
   });
@@ -78,7 +82,7 @@ function papanJadwal(js, p, guru) {
   var hari = [1, 2, 3, 4, 5, 6, 7].filter(function (n) { return n < 7 || js.some(function (j) { return j.hari === 7; }); }), buka = _jadwal.hari || ini; if (hari.indexOf(buka) < 0) buka = 1;
   function isi(n) { return js.filter(function (j) { return j.hari === n; }); }
   function kartu(j) {
-    var i = infoJadwal(j, p), h = '<span class="jd-jam">' + rentang(j) + '</span><strong>' + (j.jenis ? ikon(i.ikon) : '') + esc(i.nama) + '</strong>' + (i.ket ? '<small>' + esc(i.ket) + '</small>' : '') + (j.tempat ? '<small class="jd-tempat">' + ikon('tempat') + '<span>' + esc(j.tempat) + '</span></small>' : '') + (guru && j.hari === 1 && !j.tipe ? '<small>Di kedua tipe Senin</small>' : ''), c = 'jd w-' + i.warna + (j.jenis ? ' keg' : '');
+    var i = infoJadwal(j, p), kini = tipe === aktif && sedangJalan(j, aktif), h = '<span class="jd-jam">' + rentang(j) + '</span>' + (kini ? '<span class="jd-kini">Sekarang</span>' : '') + '<strong>' + (j.jenis ? ikon(i.ikon) : '') + esc(i.nama) + '</strong>' + (i.ket ? '<small>' + esc(i.ket) + '</small>' : '') + (j.tempat ? '<small class="jd-tempat">' + ikon('tempat') + '<span>' + esc(j.tempat) + '</span></small>' : '') + (guru && j.hari === 1 && !j.tipe ? '<small>Di kedua tipe Senin</small>' : ''), c = 'jd w-' + i.warna + (j.jenis ? ' keg' : '') + (kini ? ' kini' : '');
     return guru ? '<li><button type="button" class="' + c + '" data-aksi="editJadwal" data-id="' + j.id + '" data-k="j-' + j.id + '">' + h + '</button></li>' : '<li class="' + c + '">' + h + '</li>';
   }
   return '<div class="hari-tab" role="group" aria-label="Pilih hari">' + hari.map(function (n) { return '<button type="button" data-aksi="pilihHari" data-id="' + n + '" data-k="ht-' + n + '" aria-pressed="' + (n === buka) + '" class="' + (n === ini ? 'ini ' : '') + (isi(n).length ? 'ada' : '') + '"><span aria-hidden="true">' + NAMA_HARI[n].slice(0, 3) + '</span><span class="sr">' + NAMA_HARI[n] + (n === ini ? ', hari ini' : '') + '</span></button>'; }).join('') + '</div>' +

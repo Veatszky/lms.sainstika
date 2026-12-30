@@ -1,7 +1,7 @@
 /* inti.js — alat bantu, klien API, dan lapisan data.
    Prinsip kecepatan: tampilkan yang sudah ada di perangkat SEKARANG, periksa versi baru di latar. */
 'use strict';
-var VERSI = '1.2.0';
+var VERSI = '1.2.1', VERSI_BACKEND = '1.2.0';       // backend paling lama yang mendukung tampilan ini
 
 /* ───────────── Alat bantu ───────────── */
 function $(s, akar) { return (akar || document).querySelector(s); }
@@ -90,7 +90,8 @@ function dialog(html, pasang) {
     var d = document.createElement('dialog'), hasil = null; d.className = 'dialog'; d.innerHTML = html;
     d.tutup = function (v) { hasil = v === undefined ? null : v; d.close(); };
     d.addEventListener('close', function () { d.remove(); ok(hasil); });
-    d.addEventListener('mousedown', function (e) { if (e.target === d) d.tutup(); });
+    /* Hanya klik di luar kotak yang menutup. Firefox melaporkan scrollbar sebagai dialog itu sendiri, jadi letak kursornya diperiksa. */
+    d.addEventListener('mousedown', function (e) { var r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.tutup(); });
     d.addEventListener('click', function (e) { var b = e.target.closest('[data-tutup]'); if (b) d.tutup(b.dataset.tutup || null); });
     document.body.appendChild(d); d.showModal(); if (pasang) pasang(d);
   });

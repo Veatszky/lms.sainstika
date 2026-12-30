@@ -29,7 +29,7 @@ var Guru = {
   tulis: function (aksi, p, sesudah) {
     var s = this; this.token();
     return API.tulis(aksi, p, sesudah).catch(function (e) {
-      if (/Aksi tidak dikenal/.test(e.message)) e.message = 'Backend di Apps Script belum versi ' + VERSI + '. Perbarui kodenya, lalu Deploy sebagai Versi baru.';
+      if (/Aksi tidak dikenal/.test(e.message)) e.message = 'Backend di Apps Script belum versi ' + VERSI_BACKEND + '. Perbarui kodenya, lalu Deploy sebagai Versi baru.';
       if (e.code !== 'PERLU_LOGIN') throw e;
       return dialogMasuk().then(function (ok) { if (!ok) throw e; return API.tulis(aksi, p, sesudah); });
     });

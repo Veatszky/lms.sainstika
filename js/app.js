@@ -116,6 +116,12 @@ document.addEventListener('server-ramai', function () { if (_ramai) return; _ram
 /* Versi baru dari guru: ditanyakan ±tiap menit, hanya saat layar dilihat. Diam > 5 menit = tiap 3 menit. */
 var _aktif = Date.now(), _acak = Math.random() * 8000;
 ['pointerdown', 'keydown', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { _aktif = Date.now(); }, { passive: true, capture: true }); });
+/* Penanda "Sekarang" di jadwal pindah sendiri saat jam pelajaran berganti. */
+var _tanda = '';
+setInterval(function () {
+  if (document.hidden) return; var n = Router.kini.nav, p = n === 'guruJadwal' ? window.Guru && Guru.peta : n === 'jadwal' || n === 'beranda' ? Siswa.peta : null; if (!p) { _tanda = ''; return; }
+  var t = n + tandaWaktu(p), ganti = _tanda && _tanda.indexOf(n) === 0 && _tanda !== t; _tanda = t; if (ganti) Router.segarkan(true);
+}, 5000);
 setInterval(function () { if (document.hidden || document.body.dataset.mode !== 'siswa') return; Siswa.segarkan((Date.now() - _aktif < 3e5 ? 42000 : 180000) + _acak); }, 5000);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && document.body.dataset.mode === 'siswa') Siswa.segarkan(); });
 window.addEventListener('online', function () { if (_gagal || Object.keys(_gagalIsi).length) Aksi.cobaLagi(); });
